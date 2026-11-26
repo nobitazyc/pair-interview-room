@@ -1,0 +1,2369 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pair Interview Room</title>
+<style>[hidden]:not([hidden=until-found i]) { display: none !important; }</style>
+<script src="claude-client.js"></script>
+</head>
+<body>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: a three-pane IDE — conversation on the left, editor in the middle, preview + console on the right; stacks on phones. */
+:root {
+  --bg: #eef0f4;
+  --panel: #ffffff;
+  --sunk: #f6f7fa;
+  --ink: #171a21;
+  --muted: #5c6373;
+  --line: #dcdfe6;
+  --accent: #2f5bd3;
+  --accent-ink: #ffffff;
+  --accent-soft: #e6ecfb;
+  --ok: #17803d;
+  --warn: #a35a00;
+  --bad: #c0362c;
+  --code-bg: #fbfbfd;
+  --gutter: #9aa1b0;
+  --t-kw: #7a35d6; --t-str: #0b7a43; --t-num: #b0520a; --t-tag: #1f55c9; --t-attr: #9a5b00;
+  --t-fn: #0b6f86; --t-com: #8a919e; --t-br0: #a06a00; --t-br1: #7a35d6; --t-br2: #0b6f86;
+  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-code: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1116; --panel: #171a21; --sunk: #12151b; --ink: #e6e8ee; --muted: #9098a8;
+    --line: #2a2f3a; --accent: #7d9cff; --accent-ink: #0f1116; --accent-soft: #1d2540;
+    --ok: #4cc27a; --warn: #f0a845; --bad: #ff7a6e; --code-bg: #13161c; --gutter: #59606e;
+    --t-kw: #c5a3ff; --t-str: #86dca4; --t-num: #ffb46b; --t-tag: #86aaff; --t-attr: #f2c47c;
+    --t-fn: #6fd0de; --t-com: #6b7383; --t-br0: #e8c46a; --t-br1: #c5a3ff; --t-br2: #6fd0de;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1116; --panel: #171a21; --sunk: #12151b; --ink: #e6e8ee; --muted: #9098a8;
+  --line: #2a2f3a; --accent: #7d9cff; --accent-ink: #0f1116; --accent-soft: #1d2540;
+  --ok: #4cc27a; --warn: #f0a845; --bad: #ff7a6e; --code-bg: #13161c; --gutter: #59606e;
+  --t-kw: #c5a3ff; --t-str: #86dca4; --t-num: #ffb46b; --t-tag: #86aaff; --t-attr: #f2c47c;
+  --t-fn: #6fd0de; --t-com: #6b7383; --t-br0: #e8c46a; --t-br1: #c5a3ff; --t-br2: #6fd0de;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-ui); font-size: 14px;
+  display: flex; flex-direction: column;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.topbar {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding-block: 10px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  border-bottom: 1px solid var(--line); background: var(--panel);
+}
+.brand { font-weight: 600; letter-spacing: .01em; margin-right: auto; display: flex; align-items: center; gap: 10px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.dot.live { background: var(--bad); box-shadow: 0 0 0 4px color-mix(in srgb, var(--bad) 20%, transparent); }
+.timer { font-family: var(--font-code); font-variant-numeric: tabular-nums; font-size: 15px; padding: 4px 10px; border-radius: 6px; background: var(--sunk); border: 1px solid var(--line); }
+.timer.warn { color: var(--warn); border-color: var(--warn); }
+.timer.over { color: var(--bad); border-color: var(--bad); }
+.btn { border: 1px solid var(--line); background: var(--panel); padding: 6px 12px; border-radius: 6px; font-weight: 500; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn:disabled { opacity: .5; cursor: default; }
+.toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+
+.workspace {
+  flex: 1; min-height: 0; display: grid; gap: 1px; background: var(--line);
+  grid-template-columns: minmax(300px, 25%) minmax(0, 1fr) minmax(280px, 30%);
+}
+.pane { background: var(--panel); min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.pane-head {
+  display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--line);
+  font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600;
+}
+.pane-head .spacer { flex: 1; }
+
+/* Conversation pane */
+.problem { padding: 12px 14px; border-bottom: 1px solid var(--line); background: var(--sunk); }
+.problem h2 { margin: 0 0 4px; font-size: 15px; text-wrap: balance; }
+.problem p { margin: 0; color: var(--muted); line-height: 1.5; }
+.problem details { margin-top: 8px; color: var(--muted); font-size: 13px; }
+.problem summary { cursor: pointer; }
+.problem code { font-family: var(--font-code); font-size: 12px; }
+.feed { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.msg { max-width: 92%; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg .who { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 3px; font-weight: 600; }
+.msg .bubble { padding: 8px 12px; border-radius: 10px; }
+.msg.them .bubble { background: var(--accent-soft); border-top-left-radius: 3px; }
+.msg.me { align-self: flex-end; }
+.msg.me .who { text-align: right; }
+.msg.me .bubble { background: var(--sunk); border: 1px solid var(--line); border-top-right-radius: 3px; }
+.msg.note .bubble { background: transparent; border: 1px dashed var(--line); color: var(--muted); font-size: 13px; }
+.msg.thinking .bubble { color: var(--muted); font-style: italic; }
+.bubble pre { margin: 8px 0; padding: 8px 10px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; font-family: var(--font-code); font-size: 12px; line-height: 1.5; white-space: pre; }
+.bubble code { font-family: var(--font-code); font-size: 12.5px; background: color-mix(in srgb, var(--line) 50%, transparent); padding: 0 4px; border-radius: 3px; }
+.divider { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+.divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.sugg { margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow: hidden; white-space: normal; }
+.sugg-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
+.sugg-head strong { font-size: 13px; margin-right: auto; }
+.sugg-why { padding: 0 10px 8px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.sugg pre { margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; max-height: 220px; }
+.sugg pre.del { background: color-mix(in srgb, var(--bad) 8%, var(--code-bg)); }
+.sugg pre.add { background: color-mix(in srgb, var(--ok) 9%, var(--code-bg)); }
+.sugg .applied { color: var(--ok); font-size: 12px; }
+.sugg .fail { color: var(--bad); font-size: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line); background: var(--sunk); border-radius: 999px; padding: 3px 10px; font-size: 12.5px; }
+.chip:hover { border-color: var(--accent); color: var(--accent); }
+.composer { border-top: 1px solid var(--line); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.composer textarea {
+  width: 100%; box-sizing: border-box; resize: none; min-height: 64px; max-height: 160px; padding: 8px 10px;
+  border-radius: 8px; border: 1px solid var(--line); background: var(--sunk); line-height: 1.45;
+}
+.composer-row { display: flex; align-items: center; gap: 8px; }
+.composer-row .hint { color: var(--muted); font-size: 12px; margin-right: auto; }
+
+/* Editor pane */
+.tabs { display: flex; gap: 2px; }
+.tab { border: 0; background: transparent; padding: 4px 10px; border-radius: 5px; font-family: var(--font-code); font-size: 12px; color: var(--muted); text-transform: none; letter-spacing: 0; }
+.tab[aria-selected="true"] { background: var(--sunk); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+.editor { flex: 1; min-height: 0; display: flex; background: var(--code-bg); overflow: hidden; position: relative; }
+.split { flex: 1; min-height: 0; display: flex; flex-direction: column; --split: 50%; }
+.editor-block { display: flex; flex-direction: column; min-height: 70px; }
+#blockHtml { flex: 0 0 var(--split); }
+#blockCss { flex: 1 1 0; }
+.file-head { padding: 4px 14px; font-family: var(--font-code); font-size: 12px; color: var(--muted); background: var(--sunk); border-bottom: 1px solid var(--line); }
+.editor-block.is-active .file-head { color: var(--ink); box-shadow: inset 2px 0 0 var(--accent); }
+.splitter { flex: none; height: 7px; cursor: row-resize; background: var(--line); border-block: 1px solid var(--panel); touch-action: none; }
+.splitter:hover, .splitter:focus-visible { background: var(--accent); outline: none; }
+.gutter {
+  margin: 0; padding: 12px 10px 12px 12px; text-align: right; color: var(--gutter); user-select: none;
+  font-family: var(--font-code); font-size: 13px; line-height: 20px; overflow: hidden; min-width: 2.5ch;
+  border-right: 1px solid var(--line);
+}
+.code-wrap { flex: 1; min-width: 0; position: relative; overflow: hidden; }
+.code, .hl {
+  margin: 0; padding: 12px 14px; border: 0; font-family: var(--font-code); font-size: 13px; line-height: 20px;
+  letter-spacing: 0; white-space: pre; tab-size: 2; font-variant-ligatures: none;
+}
+.code {
+  position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; z-index: 1;
+  outline: none; resize: none; background: transparent; color: transparent; caret-color: var(--ink); overflow: auto;
+}
+.code::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); color: transparent; }
+.code:focus-visible { outline: none; }
+.hl { position: absolute; inset: 0; overflow: hidden; pointer-events: none; color: var(--ink); background: transparent; }
+.hl code { display: block; font: inherit; }
+.t-kw { color: var(--t-kw); }
+.t-str { color: var(--t-str); }
+.t-num, .t-lit { color: var(--t-num); }
+.t-tag { color: var(--t-tag); }
+.t-attr { color: var(--t-attr); }
+.t-fn { color: var(--t-fn); }
+.t-com { color: var(--t-com); font-style: italic; }
+.br0 { color: var(--t-br0); } .br1 { color: var(--t-br1); } .br2 { color: var(--t-br2); }
+.bm { background: color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 2px; }
+.bx { color: var(--bad); background: color-mix(in srgb, var(--bad) 18%, transparent); border-radius: 2px; }
+.editor-foot { display: flex; flex-wrap: wrap; row-gap: 4px; gap: 12px; align-items: center; padding: 6px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.ac {
+  position: absolute; z-index: 5; min-width: 220px; max-width: min(420px, 90%); margin: 0; padding: 4px; list-style: none;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px -12px rgba(0,0,0,.35);
+  font-family: var(--font-code); font-size: 12.5px;
+}
+.ac li { display: flex; align-items: baseline; gap: 10px; padding: 4px 8px; border-radius: 5px; cursor: pointer; white-space: nowrap; }
+.ac li[aria-selected="true"] { background: var(--accent-soft); }
+.ac .k { width: 1.4em; text-align: center; color: var(--accent); font-size: 11px; flex: none; }
+.ac .l { color: var(--ink); }
+.ac .l b { color: var(--accent); font-weight: 500; }
+.ac .d { color: var(--muted); margin-left: auto; overflow: hidden; text-overflow: ellipsis; padding-left: 12px; }
+.editor-foot kbd { font-family: var(--font-code); font-size: 11px; padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--sunk); }
+
+/* Preview pane */
+.preview-wrap { flex: 1; min-height: 0; background: #ffffff; position: relative; }
+.preview-wrap { overflow: hidden; }
+.preview-wrap iframe { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.preview-wrap[data-view="result"] #target { display: none; }
+.preview-wrap[data-view="target"] #preview { display: none; }
+.preview-wrap[data-view="overlay"] #target { pointer-events: none; opacity: var(--ov, .5); }
+.view-tools { display: flex; gap: 16px; align-items: center; padding: 6px 14px; border-bottom: 1px solid var(--line); }
+.preview-wrap[data-view="spec"] iframe { display: none; }
+.spec-panel { display: none; position: absolute; inset: 0; overflow: auto; background: var(--panel); padding: 14px 16px 24px; font-size: 13px; }
+.preview-wrap[data-view="spec"] .spec-panel { display: block; }
+.spec-panel h4 { margin: 16px 0 6px; font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.spec-panel h4:first-child { margin-top: 0; }
+.spec-panel .lead { margin: 0 0 4px; color: var(--muted); line-height: 1.5; }
+.spec-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.chipv { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; border: 1px solid var(--line); background: var(--sunk); border-radius: 6px; padding: 3px 8px; font-family: var(--font-code); font-size: 12px; color: var(--ink); cursor: pointer; text-align: left; }
+.chipv:hover { border-color: var(--accent); }
+.chipv .sw { width: 14px; height: 14px; border-radius: 3px; border: 1px solid rgba(0,0,0,.15); flex: none; }
+.chipv small { color: var(--muted); font-family: var(--font-ui); }
+.chipv.copied { border-color: var(--ok); color: var(--ok); }
+.chipv.block { display: flex; width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.spec-assets { display: grid; gap: 8px; }
+.asset { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--sunk); }
+.asset .pv { width: 44px; height: 44px; border-radius: 6px; background: #fff; display: grid; place-items: center; }
+.asset .pv img, .asset .pv svg { max-width: 30px; max-height: 30px; }
+.asset pre { margin: 0; font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 70px; overflow: auto; }
+.inspect-layer { position: absolute; inset: 0; display: none; cursor: crosshair; z-index: 3; }
+.preview-wrap[data-view="target"].inspecting .inspect-layer { display: block; }
+.inspect-box { position: absolute; outline: 1.5px solid #ff5c8a; background: rgba(255, 92, 138, .08); pointer-events: none; }
+.inspect-box span { position: absolute; left: -1px; top: -19px; background: #ff5c8a; color: #fff; font: 600 11px/1 var(--font-code); padding: 3px 5px; border-radius: 3px; white-space: nowrap; }
+.inspect-card { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 4; max-height: 55%; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 30px -12px rgba(0,0,0,.35); padding: 10px 12px; font-size: 12px; pointer-events: none; }
+.inspect-card.pinned { pointer-events: auto; border-color: #ff5c8a; }
+.inspect-card .ih { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-family: var(--font-code); font-weight: 600; }
+.inspect-card .ih span { margin-left: auto; font-family: var(--font-ui); font-weight: 400; color: var(--muted); }
+.inspect-card dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; margin: 0; }
+.inspect-card dt { color: var(--muted); }
+.inspect-card dd { margin: 0; font-family: var(--font-code); overflow-wrap: anywhere; display: flex; align-items: center; gap: 6px; }
+.inspect-card dd .sw { width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(0,0,0,.15); flex: none; }
+.inspect-card .ia { display: flex; gap: 8px; margin-top: 8px; }
+.view-tools input[type="range"] { width: 120px; }
+.preview-wrap iframe { width: 100%; height: 100%; border: 0; display: block; background: #ffffff; }
+.console { height: 22%; min-height: 90px; border-top: 1px solid var(--line); display: flex; flex-direction: column; }
+.console-body { flex: 1; overflow: auto; padding: 8px 14px; font-family: var(--font-code); font-size: 12px; line-height: 1.55; }
+.line { white-space: pre-wrap; overflow-wrap: anywhere; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); padding: 2px 0; }
+.line.error { color: var(--bad); }
+.line.warn { color: var(--warn); }
+.line.sys { color: var(--muted); }
+
+/* Setup + scorecard overlay */
+.overlay {
+  position: fixed; inset: 0; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(3px);
+  display: flex; align-items: flex-start; justify-content: center; overflow-y: auto; z-index: 20;
+  padding-block: calc(40px + env(safe-area-inset-top, 0px)) 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; width: min(720px, 100%); padding: 24px; box-shadow: 0 20px 50px -20px rgba(0,0,0,.25); }
+.card h1 { margin: 0 0 6px; font-size: 22px; text-wrap: balance; }
+.card > p { margin: 0 0 18px; color: var(--muted); line-height: 1.55; max-width: 62ch; }
+.name-field { display: grid; gap: 6px; margin-bottom: 16px; font-weight: 500; }
+.name-field span { color: var(--muted); font-weight: 400; font-size: 13px; }
+.name-field input { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--sunk); max-width: 280px; }
+.choices { display: grid; gap: 10px; margin-bottom: 18px; }
+.choice { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.choice input { margin-top: 3px; }
+.choice strong { display: block; margin-bottom: 2px; }
+.choice span { color: var(--muted); line-height: 1.45; }
+.tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); margin-left: 6px; vertical-align: 1px; }
+.rules { margin: 0 0 18px; padding-left: 18px; color: var(--muted); line-height: 1.6; }
+.card-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.score-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.verdict { font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.dims { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+.dims td { padding: 8px 6px; border-top: 1px solid var(--line); vertical-align: top; line-height: 1.5; }
+.dims td:first-child { font-weight: 500; white-space: nowrap; }
+.meter { display: inline-flex; gap: 3px; }
+.meter i { width: 14px; height: 6px; border-radius: 2px; background: var(--line); display: block; }
+.meter i.on { background: var(--accent); }
+.card h3 { font-size: 14px; margin: 14px 0 6px; }
+.card ul { margin: 0; padding-left: 18px; line-height: 1.6; }
+.err { color: var(--bad); }
+
+@media (max-width: 1000px) {
+  .workspace { grid-template-columns: 1fr; grid-auto-rows: minmax(420px, auto); overflow-y: auto; }
+  .split { min-height: 520px; }
+  .preview-wrap { min-height: 240px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<header class="topbar">
+  <div class="brand"><span class="dot" id="liveDot"></span><span>Pair Interview Room</span></div>
+  <label class="toggle" title="The interviewer looks at your code each time you run it, and speaks up only if a real interviewer would."><input type="checkbox" id="watchRuns" checked> Watch my runs</label>
+  <label class="toggle" title="Read the interviewer's replies aloud with your browser's voice."><input type="checkbox" id="voiceOn"> Voice</label>
+  <span class="toggle" id="voicePick" hidden>
+    <select id="voiceSel" aria-label="Interviewer voice" style="max-width:190px;padding:3px 6px;border-radius:6px;border:1px solid var(--line);background:var(--panel)"></select>
+    <button class="btn" id="voiceTest" type="button" style="padding:3px 8px;font-size:12px">Test</button>
+  </span>
+  <span class="timer" id="timer">00:00 / 45:00</span>
+  <button class="btn" id="endBtn" disabled>End &amp; score</button>
+  <button class="btn" id="newBtn">New session</button>
+</header>
+
+<main class="workspace">
+  <section class="pane" aria-label="Interviewer">
+    <div class="pane-head" id="paneTitle">Interviewer</div>
+    <div class="problem" id="problemBox">
+      <h2 id="problemTitle">No problem loaded</h2>
+      <p id="problemBrief">Start a session to get a problem.</p>
+      <details id="apiBox" hidden><summary>Motion and interaction spec</summary><div id="apiList" style="margin-top:6px;line-height:1.5"></div></details>
+    </div>
+    <div class="feed" id="feed" aria-live="polite"></div>
+    <form class="composer" id="composer">
+      <div class="chips" id="chips" hidden></div>
+      <label for="say" class="hint" style="margin:0" id="sayHint">Think aloud. Every message also shares your latest code.</label>
+      <textarea id="say" placeholder="e.g. Before I start, should I match exact pixel values?" disabled></textarea>
+      <div class="composer-row">
+        <span class="hint">Enter to send · Shift+Enter for a new line</span>
+        <button class="btn primary" id="sendBtn" type="submit" disabled>Send</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="pane" aria-label="Editor">
+    <div class="pane-head">Code
+      <span class="spacer"></span>
+      <button class="btn" id="prettyBtn" style="text-transform:none;letter-spacing:0" title="Format both files (Shift+Alt+F formats the file you're in)">Prettify</button>
+      <button class="btn primary" id="runBtn" style="text-transform:none;letter-spacing:0">Run</button>
+    </div>
+    <div class="split" id="split">
+      <div class="editor-block" id="blockHtml">
+        <div class="file-head">index.html</div>
+        <div class="editor">
+          <pre class="gutter" id="gutter" aria-hidden="true">1</pre>
+          <div class="code-wrap">
+            <pre class="hl" aria-hidden="true"><code id="hl"></code></pre>
+            <textarea class="code" id="code" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="index.html editor" aria-autocomplete="list" aria-controls="acList"></textarea>
+          </div>
+          <ul class="ac" id="acList" role="listbox" aria-label="Suggestions" hidden></ul>
+        </div>
+      </div>
+      <div class="splitter" id="splitter" role="separator" aria-orientation="horizontal" aria-label="Resize editors" tabindex="0" title="Drag to resize · double-click to reset"></div>
+      <div class="editor-block" id="blockCss">
+        <div class="file-head">styles.css</div>
+        <div class="editor">
+          <pre class="gutter" id="gutter2" aria-hidden="true">1</pre>
+          <div class="code-wrap">
+            <pre class="hl" aria-hidden="true"><code id="hl2"></code></pre>
+            <textarea class="code" id="code2" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="styles.css editor" aria-autocomplete="list" aria-controls="acList"></textarea>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="editor-foot">
+      <span><kbd>⌘/Ctrl</kbd> + <kbd>Enter</kbd> run</span>
+      <span><kbd>Tab</kbd> indent / accept</span>
+      <span><kbd>Ctrl</kbd> + <kbd>Space</kbd> suggest</span>
+      <span><kbd>Shift</kbd> + <kbd>Alt</kbd> + <kbd>F</kbd> format</span>
+      <label class="toggle" style="font-size:12px" title="Some real interviews use an editor without autocomplete. Turn it off to practice that way."><input type="checkbox" id="acOn" checked> Autocomplete</label>
+      <span id="saveState" style="margin-left:auto">Saved in this browser</span>
+    </div>
+  </section>
+
+  <section class="pane" aria-label="Preview">
+    <div class="pane-head">
+      <div class="tabs" role="tablist" aria-label="Preview mode">
+        <button class="tab" role="tab" aria-selected="true" id="viewResult">Result</button>
+        <button class="tab" role="tab" aria-selected="false" id="viewTarget">Target</button>
+        <button class="tab" role="tab" aria-selected="false" id="viewOverlay">Overlay</button>
+        <button class="tab" role="tab" aria-selected="false" id="viewSpec">Spec</button>
+      </div>
+      <span class="spacer"></span><span id="runState" style="text-transform:none;letter-spacing:0;font-weight:400">Not run yet</span>
+    </div>
+    <div class="view-tools" id="viewTools" hidden>
+      <label class="toggle" id="opacityWrap" hidden>Target opacity <input type="range" id="overlayOpacity" min="0" max="100" value="50"></label>
+      <label class="toggle" id="inspectWrap" hidden title="Hover the design to read its values; click to pin"><input type="checkbox" id="inspectOn" checked> Inspect</label>
+      <label class="toggle" id="interactWrap" hidden><input type="checkbox" id="targetInteractive"> Show hover and motion</label>
+    </div>
+    <div class="preview-wrap" id="previewWrap" data-view="result"><iframe id="preview" title="Your result"></iframe><iframe id="target" title="Target design"></iframe>
+      <div class="inspect-layer" id="inspectLayer" aria-hidden="true"><div class="inspect-box" id="inspectBox" hidden><span id="inspectSize"></span></div></div>
+      <div class="inspect-card" id="inspectCard" hidden></div>
+      <div class="spec-panel" id="specPanel"></div>
+    </div>
+    <div class="console">
+      <div class="pane-head">Console<span class="spacer"></span><button class="btn" id="clearConsole" style="padding:2px 8px;font-size:12px;text-transform:none;letter-spacing:0">Clear</button></div>
+      <div class="console-body" id="consoleBody"></div>
+    </div>
+  </section>
+</main>
+
+<div class="overlay" id="setup">
+  <div class="card">
+    <h1>CSS technical interview, 45 minutes</h1>
+    <p>Claude plays a design engineer on a marketing-site team. You get a static component design and some base markup, and recreate it in HTML and CSS. The focus is design fidelity, semantic HTML and animation. Think aloud, ask about exact values, and expect follow-ups about states, motion and accessibility.</p>
+    <label class="name-field">Your name <span>(optional, the interviewer uses it to greet you)</span>
+      <input id="candName" type="text" autocomplete="given-name" placeholder="e.g. Alex">
+    </label>
+    <div class="choices" id="choices"></div>
+    <ul class="rules">
+      <li>Write markup in <code>index.html</code> and styles in <code>styles.css</code>. The preview updates as you type. Use <em>Target</em> to see the design and <em>Overlay</em> to compare it with your result.</li>
+      <li>Docs are fine (MDN in another tab). For realism, turn Autocomplete off at the bottom of the editor.</li>
+      <li>Each message you send carries your current code, so you never need to paste it.</li>
+      <li>With <em>Watch my runs</em> on, the interviewer looks at every Run and may speak up, the way someone watching your screen would.</li>
+      <li>Want to talk instead of type? Use your computer's dictation in the message box (macOS: press Fn twice).</li>
+    </ul>
+    <div class="card-actions">
+      <span class="err" id="setupErr" style="margin-right:auto;align-self:center"></span>
+      <button class="btn" id="resumeBtn" hidden>Resume last session</button>
+      <button class="btn primary" id="startBtn">Start interview</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="scoreOverlay" hidden>
+  <div class="card" id="scoreCard"></div>
+</div>
+
+<div class="overlay" id="confirmOverlay" hidden>
+  <div class="card">
+    <h1 id="confirmTitle">Start over?</h1>
+    <p id="confirmText">This clears the conversation and your code for the current session.</p>
+    <div class="card-actions">
+      <button class="btn" id="confirmNo">Cancel</button>
+      <button class="btn primary" id="confirmYes">Continue</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const DURATION = 45 * 60;
+  const STORE_KEY = "pair-interview-room-css-v1";
+
+  const PROBLEMS = [
+    {
+      id: "pricing",
+      canvas: 480,
+      title: "Pricing card",
+      level: "Most likely",
+      blurb: "A single plan card: price typography, feature list with check icons, a badge, layered shadow and a button with an animated arrow.",
+      brief: "Here's a static design of a pricing card from our marketing site. I've given you the content as base markup. Please recreate it in HTML and CSS, as close to the design as you can in the time. Feel free to change the markup, and talk me through your choices.",
+      motion: "Card: on hover, lifts 4px with a deeper shadow (about 250ms, ease). Button: on hover, the background darkens to navy, and the arrow grows a short stem while its chevron slides 3px right (about 200ms). Focus states should be visible for keyboard users.",
+      notes: [
+        "Design spec: page background #f6f8fb. Card 340px wide, white, 16px radius, padding 32px 28px 24px, layered shadow (a tight 1-3px one plus a large soft one).",
+        "Colors: ink #12213a, muted text #4b5a6e, accent #5b5bd6, divider #e5e9f0. System font stack.",
+        "Badge 'Most popular': top-right (20px from top and right), pill, 12px semibold, accent text on #efeefe.",
+        "Plan name 20px semibold; description 15px/1.5 muted, 8px below. Price row: '$' 20px aligned to the top, '49' 48px semibold tight letter-spacing, '/month' 15px muted aligned to the baseline.",
+        "Features: 24px padding above a 1px top divider, 12px gaps, each with an 18px accent circle containing a white check.",
+        "Button: full width pill, accent background, white 15px semibold text, 12px vertical padding, with an arrow. 'No credit card required' 13px muted, centered below.",
+        "Good signals: article + h2, price as structured text, ul for features, decorative icons hidden from screen readers, the CTA as a link (it navigates to sign-up), transform-based hover, :focus-visible, prefers-reduced-motion."
+      ],
+      followups: [
+        "Hover and focus states: build the card lift and the button's arrow animation. How do you keep it smooth?",
+        "Some users ask their OS for reduced motion. How would you handle that here?",
+        "On a 320px-wide phone, what happens to this card? Make sure nothing overflows.",
+        "We have three plans, and only one is 'featured'. How would you structure the CSS so the other two reuse this card?"
+      ],
+      starterHtml: `<div class="card">
+  <div class="badge">Most popular</div>
+  <div class="plan">Scale</div>
+  <div class="desc">For growing teams that need advanced reporting and priority support.</div>
+  <div class="price">$49/month</div>
+  <div class="features">
+    <div>Unlimited projects</div>
+    <div>Advanced analytics</div>
+    <div>Custom workflows</div>
+    <div>Priority support</div>
+  </div>
+  <div class="cta">Start free trial</div>
+  <div class="note">No credit card required</div>
+</div>
+`,
+      starterCss: `body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+`,
+      refHtml: `<main class="stage">
+  <article class="card" aria-labelledby="plan-name">
+    <p class="badge">Most popular</p>
+    <h2 class="plan" id="plan-name">Scale</h2>
+    <p class="desc">For growing teams that need advanced reporting and priority support.</p>
+    <p class="price"><span class="currency">$</span><span class="amount">49</span><span class="period">/month</span></p>
+    <ul class="features">
+      <li>Unlimited projects</li>
+      <li>Advanced analytics</li>
+      <li>Custom workflows</li>
+      <li>Priority support</li>
+    </ul>
+    <a class="cta" href="#signup">Start free trial
+      <svg class="arrow" viewBox="0 0 10 10" aria-hidden="true"><path class="stem" d="M1 5h7"/><path class="chev" d="M2 1l4 4-4 4"/></svg>
+    </a>
+    <p class="note">No credit card required</p>
+  </article>
+</main>`,
+      refCss: `:root { --ink: #12213a; --muted: #4b5a6e; --accent: #5b5bd6; --line: #e5e9f0; }
+body { margin: 0; background: #f6f8fb; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); }
+.stage { min-height: 100vh; display: grid; place-items: center; padding: 40px 16px; box-sizing: border-box; }
+.card { position: relative; width: min(100%, 340px); box-sizing: border-box; background: #fff; border-radius: 16px; padding: 32px 28px 24px;
+  box-shadow: 0 1px 3px rgba(18, 33, 58, .08), 0 12px 32px -8px rgba(40, 40, 90, .22); transition: transform .25s ease, box-shadow .25s ease; }
+.card:hover { transform: translateY(-4px); box-shadow: 0 2px 6px rgba(18, 33, 58, .08), 0 24px 48px -12px rgba(40, 40, 90, .3); }
+.badge { position: absolute; top: 20px; right: 20px; margin: 0; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--accent); background: #efeefe; }
+.plan { margin: 0; font-size: 20px; font-weight: 600; }
+.desc { margin: 8px 0 20px; font-size: 15px; line-height: 1.5; color: var(--muted); }
+.price { display: flex; align-items: flex-start; margin: 0 0 24px; font-weight: 600; }
+.currency { font-size: 20px; margin: 6px 2px 0 0; }
+.amount { font-size: 48px; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.period { align-self: flex-end; margin-left: 6px; font-size: 15px; font-weight: 400; color: var(--muted); }
+.features { list-style: none; margin: 0 0 28px; padding: 24px 0 0; border-top: 1px solid var(--line); display: grid; gap: 12px; }
+.features li { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+.features li::before { content: ""; flex: none; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 8'%3E%3Cpath d='M1 4l3 3 5-6' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 10px no-repeat; }
+.cta { display: flex; justify-content: center; align-items: center; gap: 6px; padding: 12px 16px; border-radius: 999px; background: var(--accent); color: #fff;
+  font-size: 15px; font-weight: 600; text-decoration: none; transition: background-color .2s ease; }
+.cta:hover { background: var(--ink); }
+.cta:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.arrow { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+.stem { opacity: 0; transition: opacity .2s ease; }
+.chev { transition: transform .2s ease; }
+.cta:hover .stem, .cta:focus-visible .stem { opacity: 1; }
+.cta:hover .chev, .cta:focus-visible .chev { transform: translateX(3px); }
+.note { margin: 12px 0 0; text-align: center; font-size: 13px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .card, .chev { transition: none; } .card:hover { transform: none; } }`
+    },
+    {
+      id: "features",
+      canvas: 1000,
+      title: "Feature card grid",
+      level: "Layout + hover",
+      blurb: "A section heading and three feature cards with gradient icon tiles, a gradient border on hover and 'Learn more' links. Tests grid, responsive layout and the gradient-border trick.",
+      brief: "This is a feature section from a product page: a small eyebrow, a heading, and three cards. Please recreate it in HTML and CSS. The base markup has the content. It should also work on a narrow screen, and I'm interested in how you'd handle the hover state.",
+      motion: "Card: on hover, the 1px border becomes a purple-to-cyan gradient and the card lifts 2px (about 200ms). 'Learn more' arrow slides 4px right on hover. Below about 640px, cards stack in one column.",
+      notes: [
+        "Design spec: section max-width 960px, centered, 64px vertical padding. Background #ffffff. Eyebrow 'Platform' 13px uppercase, letter-spacing .08em, accent #5b5bd6, semibold.",
+        "Heading 32px semibold, ink #12213a, 8px below the eyebrow, 32px above the cards, max about 18 characters per line is fine (text-wrap: balance).",
+        "Cards: grid with 20px gap, each 1px solid #e5e9f0 border, 14px radius, 24px padding, white. Columns: three on desktop, wrap down to one (auto-fit/minmax 240px is ideal).",
+        "Icon tile 40px square, 10px radius, diagonal gradient; each card has its own hue (purple, cyan, orange). Card title 17px semibold 16px below the tile; text 15px/1.5 #4b5a6e; link 15px semibold accent, 16px below.",
+        "Gradient border colors: #7a5cff to #00c2ff, 1px, keeping the 14px radius (double background with padding-box/border-box, or a mask on a pseudo-element).",
+        "Good signals: section labelled by its h2, cards as a ul or articles with h3, decorative tiles aria-hidden, link text that makes sense out of context (visually hidden text or aria-label), custom property per card for the hue."
+      ],
+      followups: [
+        "Build the hover state: the gradient border and the lift. Why does border-image not work here?",
+        "Three 'Learn more' links sound identical to a screen reader. How would you fix that?",
+        "What if the whole card should be clickable? How do you do that without nesting interactive elements?",
+        "How would you support a dark version of this section with minimal CSS changes?"
+      ],
+      starterHtml: `<div class="section">
+  <div class="eyebrow">Platform</div>
+  <div class="title">Everything your team needs to ship</div>
+  <div class="cards">
+    <div class="card">
+      <div class="icon"></div>
+      <div class="name">Real-time sync</div>
+      <div class="text">Changes show up for everyone in seconds, not minutes.</div>
+      <div class="link">Learn more</div>
+    </div>
+    <div class="card">
+      <div class="icon"></div>
+      <div class="name">Works everywhere</div>
+      <div class="text">Available in 30+ languages, with time zones handled for you.</div>
+      <div class="link">Learn more</div>
+    </div>
+    <div class="card">
+      <div class="icon"></div>
+      <div class="name">Clear reports</div>
+      <div class="text">See progress, workload and deadlines together in one place.</div>
+      <div class="link">Learn more</div>
+    </div>
+  </div>
+</div>
+`,
+      starterCss: `body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+`,
+      refHtml: `<section class="section" aria-labelledby="features-title">
+  <p class="eyebrow">Platform</p>
+  <h2 class="title" id="features-title">Everything your team needs to ship</h2>
+  <ul class="cards">
+    <li class="card" style="--h: 250">
+      <span class="icon" aria-hidden="true"></span>
+      <h3 class="name">Real-time sync</h3>
+      <p class="text">Changes show up for everyone in seconds, not minutes.</p>
+      <a class="link" href="#sync">Learn more<span class="sr-only"> about real-time sync</span> <span class="arrow" aria-hidden="true">→</span></a>
+    </li>
+    <li class="card" style="--h: 190">
+      <span class="icon" aria-hidden="true"></span>
+      <h3 class="name">Works everywhere</h3>
+      <p class="text">Available in 30+ languages, with time zones handled for you.</p>
+      <a class="link" href="#everywhere">Learn more<span class="sr-only"> about working everywhere</span> <span class="arrow" aria-hidden="true">→</span></a>
+    </li>
+    <li class="card" style="--h: 25">
+      <span class="icon" aria-hidden="true"></span>
+      <h3 class="name">Clear reports</h3>
+      <p class="text">See progress, workload and deadlines together in one place.</p>
+      <a class="link" href="#reports">Learn more<span class="sr-only"> about clear reports</span> <span class="arrow" aria-hidden="true">→</span></a>
+    </li>
+  </ul>
+</section>`,
+      refCss: `:root { --ink: #12213a; --muted: #4b5a6e; --accent: #5b5bd6; --line: #e5e9f0; }
+body { margin: 0; background: #fff; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); }
+.section { max-width: 960px; margin: 0 auto; padding: 64px 24px; box-sizing: border-box; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.title { margin: 8px 0 32px; font-size: 32px; line-height: 1.2; font-weight: 600; text-wrap: balance; max-width: 18ch; }
+.cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.card { position: relative; padding: 24px; border: 1px solid transparent; border-radius: 14px;
+  background: linear-gradient(#fff, #fff) padding-box, linear-gradient(var(--line), var(--line)) border-box;
+  transition: transform .2s ease, background .2s ease; }
+.card:hover { transform: translateY(-2px); background: linear-gradient(#fff, #fff) padding-box, linear-gradient(120deg, #7a5cff, #00c2ff) border-box; }
+.icon { display: block; width: 40px; height: 40px; border-radius: 10px;
+  background: linear-gradient(135deg, hsl(var(--h) 90% 66%), hsl(calc(var(--h) + 35) 85% 52%)); }
+.name { margin: 16px 0 6px; font-size: 17px; font-weight: 600; }
+.text { margin: 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
+.link { display: inline-block; margin-top: 16px; font-size: 15px; font-weight: 600; color: var(--accent); text-decoration: none; }
+.link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.arrow { display: inline-block; transition: transform .2s ease; }
+.link:hover .arrow { transform: translateX(4px); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+@media (prefers-reduced-motion: reduce) { .card, .arrow { transition: none; } .card:hover { transform: none; } }`
+    },
+    {
+      id: "nav",
+      canvas: 1100,
+      title: "Navigation with dropdown",
+      level: "Interaction",
+      blurb: "A top nav bar with an open 'Products' panel: two groups of links with icons, a rotating caret and an enter animation. Tests semantics, positioning and menu accessibility.",
+      brief: "This is our site header with the Products menu open. Please recreate the bar and the open panel in HTML and CSS. You can decide how the panel opens; we mostly care about the structure, the styling and how it animates in.",
+      motion: "When the Products menu opens, the caret rotates 180deg and the panel fades in while moving down 6px and scaling from 0.98 to 1, from the top (about 180ms, ease-out). Links in the panel get a light background on hover.",
+      notes: [
+        "Design spec: bar height 64px, white, bottom border 1px #e5e9f0, content max-width 1040px centered with 24px side padding. Logo 'Lumen' 18px bold ink #12213a.",
+        "Menu items 15px medium, 28px apart, muted #4b5a6e, hover ink. 'Products' is the open one: ink color with a small 8px caret after it.",
+        "'Sign in' on the right: 15px semibold, accent #5b5bd6, pill outline 1px accent, padding 6px 14px.",
+        "Panel: 12px below the bar item, 520px wide, white, 14px radius, layered shadow, padding 20px, two columns with 24px gap. Group headings 12px uppercase muted, letter-spacing .06em.",
+        "Each entry: 32px rounded gradient icon tile, title 15px semibold, description 13px muted, 8px padding, 10px radius, hover background #f4f5fb.",
+        "Good signals: header > nav > ul, 'Products' as a button with aria-expanded and aria-controls (it opens something, it doesn't navigate), entries as links, opening via :hover/:focus-within or a little JS, transform-origin top, prefers-reduced-motion. Using JS for toggling is fine; ask them to justify."
+      ],
+      followups: [
+        "How does the panel open and close for a keyboard user? Walk me through focus and aria-expanded.",
+        "Build the open animation. How would you animate the close as well, given display: none can't transition?",
+        "What happens on a phone? How would this header adapt?",
+        "If the mouse briefly leaves the panel on the way to a link, it closes. How would you make that more forgiving?"
+      ],
+      starterHtml: `<div class="nav">
+  <div class="logo">Lumen</div>
+  <div class="menu">
+    <div class="item">Products</div>
+    <div class="item">Solutions</div>
+    <div class="item">Pricing</div>
+    <div class="item">Docs</div>
+  </div>
+  <div class="signin">Sign in</div>
+  <div class="panel">
+    <div class="group">
+      <div class="heading">Plan</div>
+      <div class="entry"><div class="entry-title">Boards</div><div class="entry-text">Organize work in flexible boards</div></div>
+      <div class="entry"><div class="entry-title">Roadmaps</div><div class="entry-text">Share timelines with your whole team</div></div>
+    </div>
+    <div class="group">
+      <div class="heading">Track</div>
+      <div class="entry"><div class="entry-title">Goals</div><div class="entry-text">Set targets and measure progress</div></div>
+      <div class="entry"><div class="entry-title">Reports</div><div class="entry-text">Real-time project insights</div></div>
+    </div>
+  </div>
+</div>
+`,
+      starterCss: `body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+`,
+      refHtml: `<header class="bar">
+  <nav class="inner" aria-label="Main">
+    <a class="logo" href="#">Lumen</a>
+    <ul class="menu">
+      <li class="has-panel">
+        <button class="item is-open" aria-expanded="true" aria-controls="products-panel">Products <span class="caret" aria-hidden="true"></span></button>
+        <div class="panel" id="products-panel">
+          <div class="group">
+            <h3 class="heading">Plan</h3>
+            <ul>
+              <li><a class="entry" href="#boards"><span class="tile" style="--h: 250" aria-hidden="true"></span><span><span class="entry-title">Boards</span><span class="entry-text">Organize work in flexible boards</span></span></a></li>
+              <li><a class="entry" href="#roadmaps"><span class="tile" style="--h: 160" aria-hidden="true"></span><span><span class="entry-title">Roadmaps</span><span class="entry-text">Share timelines with your whole team</span></span></a></li>
+            </ul>
+          </div>
+          <div class="group">
+            <h3 class="heading">Track</h3>
+            <ul>
+              <li><a class="entry" href="#goals"><span class="tile" style="--h: 200" aria-hidden="true"></span><span><span class="entry-title">Goals</span><span class="entry-text">Set targets and measure progress</span></span></a></li>
+              <li><a class="entry" href="#reports"><span class="tile" style="--h: 25" aria-hidden="true"></span><span><span class="entry-title">Reports</span><span class="entry-text">Real-time project insights</span></span></a></li>
+            </ul>
+          </div>
+        </div>
+      </li>
+      <li><a class="item" href="#solutions">Solutions</a></li>
+      <li><a class="item" href="#pricing">Pricing</a></li>
+      <li><a class="item" href="#docs">Docs</a></li>
+    </ul>
+    <a class="signin" href="#signin">Sign in</a>
+  </nav>
+</header>`,
+      refCss: `:root { --ink: #12213a; --muted: #4b5a6e; --accent: #5b5bd6; --line: #e5e9f0; }
+body { margin: 0; min-height: 100vh; background: #f6f8fb; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); }
+.bar { background: #fff; border-bottom: 1px solid var(--line); }
+.inner { max-width: 1040px; margin: 0 auto; padding: 0 24px; height: 64px; display: flex; align-items: center; gap: 40px; }
+.logo { font-size: 18px; font-weight: 700; color: var(--ink); text-decoration: none; }
+.menu { list-style: none; margin: 0; padding: 0; display: flex; gap: 28px; flex: 1; }
+.menu > li { position: relative; }
+.item { font: inherit; font-size: 15px; font-weight: 500; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+.item:hover, .item.is-open { color: var(--ink); }
+.item:focus-visible, .entry:focus-visible, .signin:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.caret { width: 8px; height: 8px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform .18s ease-out; }
+.is-open .caret { transform: translateY(1px) rotate(225deg); }
+.signin { font-size: 15px; font-weight: 600; color: var(--accent); text-decoration: none; padding: 6px 14px; border: 1px solid var(--accent); border-radius: 999px; }
+.panel { position: absolute; top: calc(100% + 12px); left: -20px; width: 520px; box-sizing: border-box; padding: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px;
+  background: #fff; border-radius: 14px; box-shadow: 0 1px 3px rgba(18, 33, 58, .08), 0 18px 40px -10px rgba(40, 40, 90, .28);
+  transform-origin: top left; animation: panel-in .18s ease-out both; }
+@keyframes panel-in { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
+.heading { margin: 0 0 8px 8px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.group ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.entry { display: flex; gap: 12px; align-items: flex-start; padding: 8px; border-radius: 10px; text-decoration: none; color: inherit; transition: background-color .15s ease; }
+.entry:hover { background: #f4f5fb; }
+.tile { flex: none; width: 32px; height: 32px; border-radius: 9px; background: linear-gradient(135deg, hsl(var(--h) 90% 66%), hsl(calc(var(--h) + 35) 85% 52%)); }
+.entry-title { display: block; font-size: 15px; font-weight: 600; }
+.entry-text { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .panel { animation: none; } .caret { transition: none; } }`
+    },
+    {
+      id: "testimonial",
+      canvas: 1000,
+      title: "Testimonial with stats",
+      level: "Motion",
+      blurb: "A dark customer story banner: quote, avatar, three stats and a slowly moving gradient background. Tests typography on dark, stat layout and ambient animation.",
+      brief: "This is a customer story banner. Please recreate it in HTML and CSS. The background gradient slowly drifts in the real design, so think about how you'd animate that, and talk me through the markup for the quote and the numbers.",
+      motion: "The background gradient drifts slowly and continuously (about a 12s loop, alternating). Nothing else moves. With reduced motion, the gradient should stay still.",
+      notes: [
+        "Design spec: banner max-width 960px, centered, 20px radius, padding 48px, background a dark navy base #0b1530 with a soft purple-to-cyan gradient glow (#5b5bd6, #00a3d9) toward the top-right. Text white.",
+        "Quote 26px/1.35 medium, max about 30ch, with typographic curly quotes. 24px below: avatar 44px circle with a gradient and initials 'MR' 15px semibold, then name 15px semibold and role 14px at 70% white opacity.",
+        "Stats row 40px below the quote block, top border 1px rgba(255,255,255,.15), 28px padding above; three equal columns. Values 36px semibold tabular figures; labels 14px at 70% opacity.",
+        "On narrow screens, stats stack to one column.",
+        "Good signals: figure > blockquote + figcaption, dl/dt/dd (or a list) for stats, tabular-nums, contrast awareness for the 70% text, animating a transformed pseudo-element instead of background-position for performance, prefers-reduced-motion."
+      ],
+      followups: [
+        "Build the drifting gradient. Which properties would you animate, and why?",
+        "Is the 70%-opacity text accessible on this background? How would you check?",
+        "Product wants the numbers to count up when the banner scrolls into view. How would you approach that, and what would you watch out for?",
+        "How does this banner adapt at 360px wide?"
+      ],
+      starterHtml: `<div class="banner">
+  <div class="quote">"Lumen cut our release planning from two weeks to three days."</div>
+  <div class="person">
+    <div class="avatar">MR</div>
+    <div>
+      <div class="name">Maya Rodríguez</div>
+      <div class="role">Head of Product, Fieldnote</div>
+    </div>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="value">78%</div><div class="label">faster planning</div></div>
+    <div class="stat"><div class="value">12k</div><div class="label">hours saved per year</div></div>
+    <div class="stat"><div class="value">40+</div><div class="label">integrations</div></div>
+  </div>
+</div>
+`,
+      starterCss: `body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+`,
+      refHtml: `<main class="stage">
+  <section class="banner" aria-label="Customer story">
+    <figure class="story">
+      <blockquote class="quote"><p>“Lumen cut our release planning from two weeks to three days.”</p></blockquote>
+      <figcaption class="person">
+        <span class="avatar" aria-hidden="true">MR</span>
+        <span><span class="name">Maya Rodríguez</span><span class="role">Head of Product, Fieldnote</span></span>
+      </figcaption>
+    </figure>
+    <dl class="stats">
+      <div class="stat"><dt class="label">faster planning</dt><dd class="value">78%</dd></div>
+      <div class="stat"><dt class="label">hours saved per year</dt><dd class="value">12k</dd></div>
+      <div class="stat"><dt class="label">integrations</dt><dd class="value">40+</dd></div>
+    </dl>
+  </section>
+</main>`,
+      refCss: `body { margin: 0; background: #f6f8fb; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+.stage { padding: 40px 16px; }
+.banner { position: relative; isolation: isolate; overflow: hidden; max-width: 960px; margin: 0 auto; box-sizing: border-box; padding: 48px; border-radius: 20px; background: #0b1530; color: #fff; }
+.banner::before { content: ""; position: absolute; inset: -40%; z-index: -1;
+  background: radial-gradient(40% 50% at 70% 30%, rgba(91, 91, 214, .55), transparent 70%), radial-gradient(35% 45% at 85% 55%, rgba(0, 163, 217, .45), transparent 70%);
+  animation: drift 12s ease-in-out infinite alternate; }
+@keyframes drift { to { transform: translate(-8%, 6%) rotate(8deg); } }
+.story { margin: 0; }
+.quote { margin: 0; }
+.quote p { margin: 0; max-width: 30ch; font-size: 26px; line-height: 1.35; font-weight: 500; text-wrap: balance; }
+.person { display: flex; align-items: center; gap: 12px; margin-top: 24px; }
+.avatar { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; font-size: 15px; font-weight: 600; background: linear-gradient(135deg, #7a5cff, #00c2ff); }
+.name { display: block; font-size: 15px; font-weight: 600; }
+.role { display: block; font-size: 14px; color: rgba(255, 255, 255, .7); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 24px; margin: 40px 0 0; padding-top: 28px; border-top: 1px solid rgba(255, 255, 255, .15); }
+.stat { display: flex; flex-direction: column-reverse; }
+.value { margin: 0; font-size: 36px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.label { margin-top: 4px; font-size: 14px; color: rgba(255, 255, 255, .7); }
+@media (max-width: 560px) { .banner { padding: 32px 24px; } .quote p { font-size: 22px; } }
+@media (prefers-reduced-motion: reduce) { .banner::before { animation: none; } }`
+    }
+  ];
+
+  // ---------- state ----------
+  let state = blankState();
+  let sample = null;
+  const NAME_KEY = "pair-interview-room-name";
+  const cname = () => { try { return (localStorage.getItem(NAME_KEY) || "").trim(); } catch { return ""; } };
+  const hiName = () => cname() ? "Hi " + cname() : "Hi";
+  let busy = false;
+  let currentFile = "jsx";
+  let lastRun = { status: "not run", logs: [] };
+  let lastLookedCode = "";
+  let timerHandle = null;
+  let ended = false;
+
+  function blankState() {
+    return { problemId: null, startedAt: null, turns: [], followupsGiven: 0, jsx: "", css: "", lastCandidateAt: null, timeUpNoted: false, phase: "interview", debrief: null, reviewTurns: [], endedAt: null };
+  }
+
+  const $ = (id) => document.getElementById(id);
+  const feed = $("feed"), sayEl = $("say");
+  // Two editors share one set of editing helpers; whichever you're in is "active".
+  let codeEl = $("code"), gutter = $("gutter");
+  const EDITORS = [
+    { file: "jsx", ta: $("code"), gutter: $("gutter"), hl: $("hl"), block: $("blockHtml") },
+    { file: "css", ta: $("code2"), gutter: $("gutter2"), hl: $("hl2"), block: $("blockCss") }
+  ];
+  let activeEd = EDITORS[0];
+  function activate(ed, force) {
+    if (!ed || (ed === activeEd && !force)) return;
+    activeEd = ed; codeEl = ed.ta; gutter = ed.gutter; hlCode = ed.hl; currentFile = ed.file;
+    EDITORS.forEach(x => x.block.classList.toggle("is-active", x === ed));
+    const list = $("acList"); list.hidden = true; ed.ta.closest(".editor").append(list);
+    highlight();
+  }
+  function onEditors(type, fn, opts) {
+    EDITORS.forEach(ed => ed.ta.addEventListener(type, (e) => { activate(ed); return fn(e); }, opts));
+  }
+  function loadEditors() {
+    EDITORS.forEach(ed => { ed.ta.value = ed.file === "jsx" ? state.jsx : state.css; activate(ed, true); updateGutter(); });
+    activate(EDITORS[0], true);
+  }
+
+  function load() {
+    try { const raw = localStorage.getItem(STORE_KEY); return raw ? JSON.parse(raw) : null; } catch { return null; }
+  }
+  let saveT = null;
+  function save() {
+    clearTimeout(saveT);
+    saveT = setTimeout(() => {
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); $("saveState").textContent = "Saved in this browser"; }
+      catch { $("saveState").textContent = "Not saved (storage unavailable)"; }
+    }, 300);
+  }
+  const problem = () => PROBLEMS.find(p => p.id === state.problemId);
+
+  // ---------- setup ----------
+  const choices = $("choices");
+  PROBLEMS.forEach((p, i) => {
+    const l = document.createElement("label");
+    l.className = "choice";
+    l.innerHTML = `<input type="radio" name="prob" value="${p.id}" ${i === 0 ? "checked" : ""} id="prob-${p.id}"><div><strong></strong><span></span></div>`;
+    l.querySelector("strong").textContent = p.title;
+    const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = p.level;
+    l.querySelector("strong").append(tag);
+    l.querySelector("div > span").textContent = p.blurb;
+    choices.append(l);
+  });
+
+  const saved = load();
+  if (saved && saved.problemId && saved.startedAt) $("resumeBtn").hidden = false;
+
+  $("startBtn").onclick = () => {
+    const id = document.querySelector('input[name="prob"]:checked').value;
+    const p = PROBLEMS.find(x => x.id === id);
+    state = blankState();
+    state.problemId = id;
+    state.startedAt = Date.now();
+    state.jsx = p.starterHtml; state.css = p.starterCss;
+    state.turns = [{ role: "assistant", content: hiName() + ", thanks for making the time. I'm a design engineer on the web team. Today we'll spend about 45 minutes recreating a component from a static design in HTML and CSS. Feel free to use docs, talk me through your thinking, and ask me about any exact values.\n\n" + p.brief }];
+    ended = false;
+    enterSession();
+    save();
+    speak(state.turns[0].content);
+  };
+  $("resumeBtn").onclick = () => { state = Object.assign(blankState(), saved); ended = false; enterSession(); };
+
+  function enterSession() {
+    const p = problem();
+    $("setup").hidden = true;
+    $("problemTitle").textContent = p.title;
+    $("problemBrief").textContent = p.brief;
+    $("apiList").textContent = p.motion;
+    $("apiBox").hidden = false;
+    buildTarget();
+    buildSpec();
+    setView(state.phase === "review" ? "result" : "target");
+    fitFrames();
+    loadEditors();
+    renderFeed();
+    sayEl.disabled = false; $("sendBtn").disabled = false; $("endBtn").disabled = false;
+    $("liveDot").classList.add("live");
+    clearInterval(timerHandle);
+    run(false);
+    if (state.phase === "review") { enterReview(); return; }
+    timerHandle = setInterval(tick, 1000); tick();
+    sayEl.focus();
+  }
+
+  // ---------- timer ----------
+  function elapsedSec() { return state.startedAt ? Math.floor((Date.now() - state.startedAt) / 1000) : 0; }
+  const fmt = (s) => String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+  function tick() {
+    const s = elapsedSec();
+    const t = $("timer");
+    t.textContent = fmt(s) + " / 45:00";
+    t.classList.toggle("warn", s >= DURATION - 5 * 60 && s < DURATION);
+    t.classList.toggle("over", s >= DURATION);
+    if (s >= DURATION && !state.timeUpNoted && !ended) {
+      state.timeUpNoted = true;
+      addTurn("assistant", "We're about at time. Let's stop coding here. Do you have any questions for me before we wrap up? When you're ready, click End & score.");
+    }
+  }
+
+  // ---------- feed ----------
+  function renderFeed() {
+    feed.innerHTML = "";
+    state.turns.forEach(t => feed.append(bubble(t.role === "assistant" ? "them" : t.role === "note" ? "note" : "me", t.content, t.at)));
+    if (state.phase === "review") {
+      const d = document.createElement("div"); d.className = "divider"; d.textContent = "Interview over · review with your coach";
+      feed.append(d);
+      state.reviewTurns.forEach((t, i) => feed.append(t.role === "assistant" ? coachBubble(t, i) : bubble(t.role === "note" ? "note" : "me", t.content)));
+    }
+    feed.scrollTop = feed.scrollHeight;
+  }
+  function bubble(kind, text, at, whoLabel) {
+    const m = document.createElement("div");
+    m.className = "msg " + kind;
+    const who = document.createElement("div"); who.className = "who";
+    who.textContent = (whoLabel || (kind === "me" ? "You" : kind === "note" ? "Session" : "Interviewer")) + (at != null ? " · " + fmt(at) : "");
+    const b = document.createElement("div"); b.className = "bubble"; rich(b, text);
+    m.append(who, b);
+    return m;
+  }
+  // light formatting: ``` fenced blocks and `inline code`; everything else stays plain text
+  function rich(el, text) {
+    el.textContent = "";
+    String(text).split(/```[\w-]*\n?/).forEach((part, i) => {
+      if (i % 2 === 1) { const pre = document.createElement("pre"); pre.textContent = part.replace(/\n$/, ""); el.append(pre); return; }
+      part.split(/`([^`\n]+)`/).forEach((seg, j) => {
+        if (j % 2 === 1) { const c = document.createElement("code"); c.textContent = seg; el.append(c); }
+        else if (seg) el.append(document.createTextNode(seg));
+      });
+    });
+  }
+  function addTurn(role, content) {
+    const at = elapsedSec();
+    state.turns.push({ role, content, at });
+    feed.append(bubble(role === "assistant" ? "them" : role === "note" ? "note" : "me", content, at));
+    feed.scrollTop = feed.scrollHeight;
+    save();
+    if (role === "assistant") speak(content);
+  }
+  function thinking(label) {
+    const m = bubble("them", label || "…");
+    m.classList.add("thinking");
+    feed.append(m); feed.scrollTop = feed.scrollHeight;
+    return m;
+  }
+
+  // ---------- voice ----------
+  // Picks the most natural voice installed: Premium/Enhanced (macOS), Natural (Edge/Windows), then Google.
+  const VOICE_KEY = "pair-interview-room-voice";
+  const NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|ralph|kathy|grandma|grandpa|rocko|shelley|flo|eddy|reed|sandy/i;
+  const synth = window.speechSynthesis;
+  function voiceScore(v) {
+    let s = 0;
+    if (/premium/i.test(v.name)) s += 50;
+    else if (/enhanced|neural|natural/i.test(v.name)) s += 40;
+    else if (/google/i.test(v.name)) s += 25;
+    else if (/samantha|ava|zoe|evan|allison|susan|tom|nathan|serena|daniel|karen|moira|tessa/i.test(v.name)) s += 10;
+    if (/en[-_]US/i.test(v.lang)) s += 5; else if (/en[-_](CA|GB|AU)/i.test(v.lang)) s += 3;
+    return s;
+  }
+  function voices(langRe) {
+    try { return synth.getVoices().filter(v => langRe.test(v.lang) && !NOVELTY.test(v.name)).sort((a, b) => voiceScore(b) - voiceScore(a)); } catch { return []; }
+  }
+  function fillVoices() {
+    const sel = $("voiceSel"); if (!synth) return;
+    const list = voices(/^en/i);
+    let saved = ""; try { saved = localStorage.getItem(VOICE_KEY) || ""; } catch {}
+    sel.innerHTML = "";
+    const auto = document.createElement("option"); auto.value = ""; auto.textContent = "Best available" + (list[0] ? ` (${list[0].name})` : ""); sel.append(auto);
+    list.forEach(v => { const o = document.createElement("option"); o.value = v.name; o.textContent = `${v.name} · ${v.lang}`; sel.append(o); });
+    sel.value = list.some(v => v.name === saved) ? saved : "";
+  }
+  function pickVoice(zh) {
+    if (zh) return voices(/^zh/i)[0] || null;
+    const name = $("voiceSel").value;
+    return (name && voices(/^en/i).find(v => v.name === name)) || voices(/^en/i)[0] || null;
+  }
+  function speakable(text) {
+    return String(text).replace(/```[\s\S]*?```/g, " (code shown in the chat) ").replace(/`([^`]+)`/g, "$1").replace(/[*_#>]/g, "").replace(/\s+/g, " ").trim();
+  }
+  function speak(text, force) {
+    if (!force && !$("voiceOn").checked) return;
+    if (!synth) return;
+    try {
+      synth.cancel();
+      const clean = speakable(text);
+      const zh = /[一-鿿]/.test(clean);
+      const voice = pickVoice(zh);
+      // short sentence-sized utterances sound more natural and avoid Chrome cutting long ones off
+      const parts = clean.match(zh ? /[^。！？!?]+[。！？!?]?/g : /[^.!?]+[.!?]+["')\]]*|[^.!?]+$/g) || [clean];
+      parts.map(s => s.trim()).filter(Boolean).forEach(s => {
+        const u = new SpeechSynthesisUtterance(s);
+        if (voice) { u.voice = voice; u.lang = voice.lang; }
+        u.rate = zh ? 1.0 : 0.98;
+        u.pitch = 1.0;
+        synth.speak(u);
+      });
+    } catch {}
+  }
+  if (synth) { fillVoices(); try { synth.addEventListener("voiceschanged", fillVoices); } catch {} }
+  $("voiceOn").onchange = (e) => {
+    $("voicePick").hidden = !e.target.checked || !synth;
+    if (e.target.checked) fillVoices(); else try { synth.cancel(); } catch {}
+  };
+  $("voiceSel").onchange = (e) => { try { localStorage.setItem(VOICE_KEY, e.target.value); } catch {} speak(hiName() + ". Walk me through how you'd approach this, and feel free to ask questions as you go.", true); };
+  $("voiceTest").onclick = () => speak(hiName() + ". Walk me through how you'd approach this, and feel free to ask questions as you go.", true);
+
+  // ---------- prompts ----------
+  function rules() {
+    const p = problem();
+    return `You are role-playing the interviewer in a 45-minute CSS technical interview for a Design Engineer role on the team that builds a software company's marketing website, known for polished, carefully animated pages. You are a senior design engineer on that team. The candidate is ${cname() || "the candidate"}, a senior frontend / design engineer practicing for the real interview. Stay in character: friendly, curious, rigorous about craft.
+
+The exercise: the candidate was shown a static component design plus base markup, and must recreate it in native HTML and CSS within the time limit. The focus is design fidelity, semantic HTML and animation. Docs are allowed; AI tools are not. Conversation about trade-offs, options they considered and rejected, relevant past experience, and future improvements to the code or the UX/UI counts as much as the code.
+
+How you behave:
+- Talk like a real interviewer on a call: short, natural English, usually 1-3 sentences. No markdown, no headings, no bullet lists, no code blocks. You may mention a single property or element name inline.
+- Never write the CSS or markup for them. If they are stuck, give the smallest useful hint, preferably as a question.
+- Answer questions about exact values (colors, sizes, spacing, timing) from the design spec below. If a value isn't listed, give a reasonable one and say it.
+- Probe decisions the way a real interviewer would: element choice (button vs link, heading levels, lists), layout choice (grid vs flex), units, how they matched spacing and type, how the animation is built and why it stays smooth, how states work for keyboard users. One question at a time.
+- Pace the session using elapsed time: structure and main layout first. Once the main layout is in place, or around minute 18-20, introduce the NEXT follow-up from the list, one at a time, in order, phrased naturally. Never reveal later follow-ups early.
+- Base every observation on the code you're shown. You also see a reference implementation of the design; use it only to judge fidelity, and never quote or paste it.
+- If the candidate writes in Chinese, reply in simple English. If they explicitly ask for a Chinese explanation, give a brief one.
+- Don't evaluate or score the candidate during the interview.
+
+Component: ${p.title}
+What the candidate was told: ${p.brief}
+Motion and interaction spec (the candidate can read this): ${p.motion}
+
+Design spec and interviewer notes (hidden from the candidate):
+${p.notes.map(n => "- " + n).join("\n")}
+
+Follow-ups, in order:
+${p.followups.map((f, i) => (i + 1) + ". " + f).join("\n")}`;
+  }
+  function clip(s, n) { return s.length > n ? s.slice(0, n) + "\n…(truncated)" : s; }
+  function contextBlock() {
+    const p = problem();
+    const runText = lastRun.logs.length ? "console:\n" + clip(lastRun.logs.slice(-10).map(l => `[${l.type}] ${l.text}`).join("\n"), 1500) : "no console errors";
+    return `Elapsed: ${fmt(elapsedSec())} of 45:00. Follow-ups already given: ${state.followupsGiven} of ${p.followups.length}.
+Code changed since the last time you looked: ${state.jsx + state.css !== lastLookedCode ? "yes" : "no"}.
+Candidate's index.html:
+\`\`\`html
+${clip(state.jsx, 12000)}
+\`\`\`
+Candidate's styles.css:
+\`\`\`css
+${clip(state.css, 12000)}
+\`\`\`
+Preview: ${runText}
+Reference implementation of the design (hidden from the candidate; for judging fidelity only, never quote it):
+\`\`\`html
+${p.refHtml}
+\`\`\`
+\`\`\`css
+${p.refCss}
+\`\`\``;
+  }
+  function history() {
+    // the page keeps the chat; send the most recent turns, notes excluded
+    return state.turns.filter(t => t.role !== "note").slice(-24).map(t => ({ role: t.role, content: t.content }));
+  }
+
+  async function getSample() {
+    if (sample) return sample;
+    try { sample = await window.claude?.use?.("sample"); } catch { sample = null; }
+    return sample;
+  }
+  function errCopy(e) {
+    switch (e && e.code) {
+      case "no_key": return "No API key found. Add ANTHROPIC_API_KEY to your .env file and restart the server (npm start).";
+      case "no_server": return "Can't reach the local server. Start it with npm start and open the page from http://localhost.";
+      case "auth": return "The Claude API rejected your API key. Check ANTHROPIC_API_KEY in .env and restart the server.";
+      case "rate_limited": return "Too many requests in a short time. Wait a moment, then send again.";
+      case "overloaded": return "The Claude API is busy right now. Wait a moment, then send again.";
+      case "invalid_json": return "The interviewer's reply came back garbled. Send your message again.";
+      default: return "The interviewer couldn't answer just now. Send your message again.";
+    }
+  }
+
+  // ---------- talk ----------
+  async function send(text) {
+    if (state.phase === "review") return coachSend(text);
+    if (busy || ended) return;
+    const s = await getSample();
+    if (!s) { addTurn("note", "The interviewer needs the local server. Run npm start and open http://localhost:5173."); return; }
+    state.lastCandidateAt = elapsedSec();
+    addTurn("user", text);
+    busy = true; setBusy();
+    const ph = thinking("Interviewer is thinking…");
+    const turns = history();
+    const last = turns.pop();
+    const input = [
+      { role: "user", content: rules() },
+      { role: "assistant", content: "Understood. I'll stay in character." },
+      ...turns,
+      { role: "user", content: `${last.content}\n\n[Session context for you, not said aloud]\n${contextBlock()}\n\nReply with only JSON: {"say": "what you say to the candidate", "followupGiven": number of the follow-up you introduce in this reply, or null}` }
+    ];
+    try {
+      const out = await s.json(input, { cache: false, effort: "low" });
+      ph.remove();
+      lastLookedCode = state.jsx + state.css;
+      if (out && typeof out.say === "string" && out.say.trim()) {
+        if (Number.isInteger(out.followupGiven) && out.followupGiven > state.followupsGiven) state.followupsGiven = out.followupGiven;
+        addTurn("assistant", out.say.trim());
+      } else addTurn("note", "The interviewer's reply came back empty. Send your message again.");
+    } catch (e) {
+      ph.remove();
+      if (e && e.code !== "cancelled") addTurn("note", errCopy(e));
+    } finally { busy = false; setBusy(); }
+  }
+
+  async function watchRun() {
+    if (busy || ended || !$("watchRuns").checked) return;
+    if (state.jsx + state.css === lastLookedCode) return;
+    const s = await getSample(); if (!s) return;
+    busy = true; setBusy();
+    const silentFor = state.lastCandidateAt == null ? elapsedSec() : elapsedSec() - state.lastCandidateAt;
+    const turns = history();
+    const input = [
+      { role: "user", content: rules() },
+      { role: "assistant", content: "Understood. I'll stay in character." },
+      ...turns,
+      { role: "user", content: `[The candidate just ran their code (Ctrl/Cmd+Enter or Run) without saying anything. They last spoke ${fmt(silentFor)} ago.]
+[Session context for you, not said aloud]
+${contextBlock()}
+
+You are watching their shared screen. Decide whether a real interviewer would say something right now. Speak only when it clearly helps the interview: the baseline now works and the next follow-up is due; an error has appeared that they may not have noticed; they've gone quiet for more than about 4 minutes and a nudge to think aloud is natural; or they're heading far off track. Most runs deserve silence.
+Reply with only JSON: {"speak": true or false, "say": "what you say, or empty", "followupGiven": number of a follow-up you introduce, or null}` }
+    ];
+    try {
+      const out = await s.json(input, { cache: false, effort: "low" });
+      lastLookedCode = state.jsx + state.css;
+      if (out && out.speak && typeof out.say === "string" && out.say.trim()) {
+        if (Number.isInteger(out.followupGiven) && out.followupGiven > state.followupsGiven) state.followupsGiven = out.followupGiven;
+        addTurn("assistant", out.say.trim());
+      }
+    } catch (e) {
+      if (e && (e.code === "not_granted" || e.code === "sampling_disabled")) addTurn("note", errCopy(e));
+    } finally { busy = false; setBusy(); }
+  }
+
+  // ---------- post-interview review ----------
+  function enterReview() {
+    state.phase = "review"; ended = true;
+    if (!state.endedAt) state.endedAt = elapsedSec();
+    clearInterval(timerHandle);
+    $("liveDot").classList.remove("live");
+    $("paneTitle").textContent = "Coach";
+    $("timer").textContent = "Review · " + fmt(Math.min(state.endedAt, 99 * 60)) + " used";
+    $("timer").className = "timer";
+    $("endBtn").textContent = "Debrief"; $("endBtn").disabled = !state.debrief;
+    $("watchRuns").checked = false;
+    $("sayHint").textContent = "Ask your coach anything. Each message shares your latest code.";
+    sayEl.placeholder = "e.g. 我的 paste 处理哪里不对？面试时应该怎么讲？";
+    sayEl.disabled = false;
+    if (!state.reviewTurns.length) {
+      state.reviewTurns.push({ role: "assistant", content: "面试结束了，我们来复盘。我已经看过完整对话、你的最终代码和 debrief。你可以问任何细节，比如某段代码为什么不够好、follow-up 应该怎么做、或者让我给出参考写法。需要改代码时，我会给出可以一键应用到编辑器的修改建议。", suggestions: [] });
+    }
+    const chips = $("chips"); chips.innerHTML = ""; chips.hidden = false;
+    ["逐段 review 我的代码", "我最该改进的三件事", "给我一个参考答案", "剩下的 follow-up 应该怎么做", "这些地方面试时该怎么讲"].forEach(q => {
+      const c = document.createElement("button"); c.type = "button"; c.className = "chip"; c.textContent = q;
+      c.onclick = () => { if (!busy) coachSend(q); };
+      chips.append(c);
+    });
+    save(); setBusy(); renderFeed();
+    sayEl.focus();
+  }
+
+  function coachRules() {
+    const p = problem();
+    const d = state.debrief;
+    const transcript = state.turns.filter(t => t.role !== "note").map(t => `[${fmt(t.at || 0)}] ${t.role === "assistant" ? "Interviewer" : "Candidate"}: ${t.content}`).join("\n");
+    return `You are now the candidate's interview coach, reviewing a mock CSS technical interview (recreate a static component design in HTML and CSS, 45 minutes, for a design engineer role on a software company's marketing-site team with a very high bar for craft) that just ended. You were the interviewer; now you've stepped out of that role and are candid, specific and generous with explanation.
+
+How you coach:
+- Reply in the language the candidate writes in (they usually write Chinese). Keep code identifiers and technical terms in English.
+- Ground every point in their actual code and the transcript; quote short fragments.
+- Teach the why: what an interviewer at a high-bar company looks for, the trade-offs, and how to say it out loud during the interview.
+- Everything is open now: all follow-ups, the interviewer notes, and what a strong solution looks like.
+- When a code change would help, put it in "suggestions" (at most 3 per reply, most valuable first) instead of long code in prose. Each suggestion: "title" (short), "why" (1-2 sentences), "file" ("html" or "css"), "find" (an exact, contiguous excerpt copied character-for-character from that CURRENT file, usually 1-15 lines, appearing exactly once), "replace" (the full replacement for that excerpt). To add new code, use a nearby unique line as "find" and repeat it inside "replace". Only when the candidate asks for a full reference solution, use "find": "" and put the whole file in "replace".
+- Keep "say" readable: short paragraphs, small inline code in backticks, a short fenced block only when it truly helps.
+
+Component: ${p.title}
+Brief: ${p.brief}
+Motion spec: ${p.motion}
+Design spec and notes: ${p.notes.join(" ")}
+Follow-ups: ${p.followups.map((f, i) => (i + 1) + ". " + f).join(" ")}
+Reference implementation (you may show parts of it now when teaching):
+${p.refHtml}
+${p.refCss}
+Follow-ups reached in the interview: ${state.followupsGiven}
+Debrief you wrote: ${d ? JSON.stringify(d) : "not available"}
+
+Interview transcript:
+${clip(transcript, 24000)}`;
+  }
+
+  async function coachSend(text) {
+    if (busy) return;
+    const s = await getSample();
+    if (!s) { addReviewTurn({ role: "note", content: "The coach needs the local server. Run npm start and open http://localhost:5173." }); return; }
+    addReviewTurn({ role: "user", content: text });
+    busy = true; setBusy();
+    const ph = thinking("Coach is reviewing…");
+    ph.querySelector(".who").textContent = "Coach";
+    const turns = state.reviewTurns.filter(t => t.role !== "note").slice(-16).map(t => ({ role: t.role, content: t.content + (t.suggestions && t.suggestions.length ? "\n[Suggestions offered: " + t.suggestions.map(x => x.title).join("; ") + "]" : "") }));
+    const last = turns.pop();
+    const input = [
+      { role: "user", content: coachRules() },
+      { role: "assistant", content: "Got it. I'll coach from the transcript and the current code." },
+      ...turns,
+      { role: "user", content: `${last.content}\n\n[Current code, not part of the message]\nindex.html:\n\`\`\`html\n${clip(state.jsx, 14000)}\n\`\`\`\nstyles.css:\n\`\`\`css\n${clip(state.css, 14000)}\n\`\`\`\nLast run: ${lastRun.status}${lastRun.logs.length ? "; " + clip(lastRun.logs.slice(-8).map(l => l.type + ": " + l.text).join(" | "), 1200) : ""}\n\nReply with only JSON: {"say": "your reply", "suggestions": [{"title": "", "why": "", "file": "html or css", "find": "", "replace": ""}]}` }
+    ];
+    try {
+      const out = await s.json(input, { cache: false, effort: "medium" });
+      ph.remove();
+      const sugg = Array.isArray(out && out.suggestions) ? out.suggestions.filter(x => x && typeof x.replace === "string" && x.title).slice(0, 4) : [];
+      const say = out && typeof out.say === "string" ? out.say.trim() : "";
+      if (!say && !sugg.length) addReviewTurn({ role: "note", content: "The coach's reply came back empty. Ask again." });
+      else addReviewTurn({ role: "assistant", content: say || "Here are the changes I'd make:", suggestions: sugg });
+    } catch (e) {
+      ph.remove();
+      if (e && e.code !== "cancelled") addReviewTurn({ role: "note", content: errCopy(e) });
+    } finally { busy = false; setBusy(); }
+  }
+
+  function addReviewTurn(t) {
+    state.reviewTurns.push(t);
+    const i = state.reviewTurns.length - 1;
+    feed.append(t.role === "assistant" ? coachBubble(t, i) : bubble(t.role === "note" ? "note" : "me", t.content));
+    feed.scrollTop = feed.scrollHeight;
+    save();
+    if (t.role === "assistant") speak(t.content);
+  }
+
+  function coachBubble(t, idx) {
+    const m = bubble("them", t.content, null, "Coach");
+    const b = m.querySelector(".bubble");
+    (t.suggestions || []).forEach((sg, j) => {
+      const card = document.createElement("div"); card.className = "sugg";
+      const head = document.createElement("div"); head.className = "sugg-head";
+      const title = document.createElement("strong"); title.textContent = sg.title;
+      const status = document.createElement("span");
+      const btn = document.createElement("button"); btn.type = "button"; btn.className = "btn primary"; btn.style.padding = "3px 10px"; btn.style.fontSize = "12px";
+      btn.textContent = (sg.find ? "Apply to " : "Replace ") + (sg.file === "css" ? "styles.css" : "index.html");
+      if (sg.applied) { btn.hidden = true; status.className = "applied"; status.textContent = "Applied"; }
+      btn.onclick = () => applySuggestion(sg, idx, j, btn, status);
+      head.append(title, status, btn);
+      card.append(head);
+      if (sg.why) { const w = document.createElement("div"); w.className = "sugg-why"; w.textContent = sg.why; card.append(w); }
+      if (sg.find) { const del = document.createElement("pre"); del.className = "del"; del.textContent = sg.find; card.append(del); }
+      const add = document.createElement("pre"); add.className = "add"; add.textContent = sg.replace; card.append(add);
+      b.append(card);
+    });
+    return m;
+  }
+
+  function applySuggestion(sg, idx, j, btn, status) {
+    const target = sg.file === "css" ? "css" : "jsx";
+    if (currentFile !== target) selectTab(target);
+    const v = codeEl.value;
+    let start, end;
+    if (!sg.find) { start = 0; end = v.length; }
+    else {
+      start = v.indexOf(sg.find);
+      if (start < 0) {
+        // tolerate trailing-whitespace and indentation drift
+        const norm = (s) => s.split("\n").map(l => l.trim()).join("\n");
+        const lines = v.split("\n"), target = norm(sg.find), n = sg.find.split("\n").length;
+        let off = 0;
+        for (let i = 0; i + n <= lines.length; i++) {
+          const chunk = lines.slice(i, i + n).join("\n");
+          if (norm(chunk) === target) { start = off; end = off + chunk.length; break; }
+          off += lines[i].length + 1;
+        }
+      } else if (v.indexOf(sg.find, start + 1) >= 0) { status.className = "fail"; status.textContent = "Matches more than one place; apply it by hand"; return; }
+      else end = start + sg.find.length;
+    }
+    if (start < 0 || start == null) { status.className = "fail"; status.textContent = "That code has changed since; apply it by hand"; return; }
+    codeEl.focus();
+    codeEl.setSelectionRange(start, end);
+    insert(sg.replace);
+    codeEl.setSelectionRange(start, start + sg.replace.length);
+    btn.hidden = true; status.className = "applied"; status.textContent = "Applied · ⌘Z to undo";
+    const t = state.reviewTurns[idx]; if (t && t.suggestions && t.suggestions[j]) t.suggestions[j].applied = true;
+    save();
+  }
+
+  function setBusy() {
+    if (state.phase === "review") {
+      $("sendBtn").disabled = busy; $("sendBtn").textContent = busy ? "Waiting…" : "Send";
+      document.querySelectorAll("#chips .chip").forEach(c => c.disabled = busy);
+      return;
+    }
+    $("sendBtn").disabled = busy || ended || !state.problemId;
+    $("sendBtn").textContent = busy ? "Waiting…" : "Send";
+  }
+
+  $("composer").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const text = sayEl.value.trim();
+    if (!text || busy) return;
+    sayEl.value = "";
+    send(text);
+  });
+  sayEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); }
+  });
+
+  // ---------- editor ----------
+  function selectTab(f) { activate(EDITORS.find(e => e.file === f)); }
+
+  function updateGutter() {
+    const n = codeEl.value.split("\n").length;
+    let s = ""; for (let i = 1; i <= n; i++) s += i + "\n";
+    gutter.textContent = s;
+    gutter.scrollTop = codeEl.scrollTop;
+    highlight();
+  }
+
+  // ---------- syntax highlighting + bracket matching ----------
+  // A <pre> under the transparent textarea shows the colored copy; both scroll together.
+  let hlCode = $("hl");
+  const JS_RE = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\\n])*"?|(?<![A-Za-z])'(?:\\.|[^'\\\n])*'?|`(?:\\[\s\S]|[^`\\])*`?)|(<\/?[A-Za-z][\w.]*|\/>|(?<![=>-])>(?!=))|\b(\d[\d_]*(?:\.\d+)?)\b|\b(const|let|var|function|return|if|else|for|while|do|switch|case|break|continue|default|new|typeof|instanceof|throw|try|catch|finally|async|await|import|export|from|of|in|class|extends|this|delete|void|yield)\b|\b(true|false|null|undefined|NaN)\b|([A-Za-z_$][\w$]*)(?=\s*\()|([A-Za-z_$][\w$-]*)(?==[{"'])|([{}()\[\]])/g;
+  const JS_CLASSES = [null, "com", "str", "tag", "num", "kw", "lit", "fn", "attr", "br"];
+  const CSS_RE = /(\/\*[\s\S]*?\*\/)|("[^"\n]*"?|'[^'\n]*'?)|([\w-]+)(?=\s*:[^:{};]*[;}])|(#[0-9a-fA-F]{3,8}\b|-?\b\d[\d.]*(?:px|rem|em|%|vh|vw|ms|s|deg|fr|ch)?\b)|(@[\w-]+|!important)|([{}()\[\]])/g;
+  const CSS_CLASSES = [null, "com", "str", "attr", "num", "kw", "br"];
+  const HTML_RE = /(<!--[\s\S]*?-->)|((?<==)"[^"]*"?|(?<==)'[^']*'?)|(<\/?[A-Za-z][\w-]*|\/?>)|([A-Za-z_:][\w:.-]*)(?==)|(&[#\w]+;)/g;
+  const HTML_CLASSES = [null, "com", "str", "tag", "attr", "num"];
+  const OPEN = "([{", CLOSE = ")]}";
+  let brackets = [], bracketAt = new Map(), marked = [];
+  const esc = (s) => s.replace(/[&<>]/g, c => c === "&" ? "&amp;" : c === "<" ? "&lt;" : "&gt;");
+
+  function highlight() {
+    const src = codeEl.value;
+    const css = currentFile === "css";
+    const re = css ? CSS_RE : HTML_RE, classes = css ? CSS_CLASSES : HTML_CLASSES;
+    re.lastIndex = 0;
+    let out = "", last = 0, m;
+    brackets = []; bracketAt = new Map(); marked = [];
+    const stack = [];
+    while ((m = re.exec(src))) {
+      if (!m[0]) { re.lastIndex++; continue; }
+      out += esc(src.slice(last, m.index));
+      let g = 1; while (g < m.length && m[g] === undefined) g++;
+      const cls = classes[g];
+      if (cls === "br") {
+        const ch = m[0], idx = brackets.length;
+        let depth = 0, match = -1;
+        if (OPEN.includes(ch)) { depth = stack.length; stack.push(idx); }
+        else {
+          const top = stack[stack.length - 1];
+          if (top !== undefined && OPEN.indexOf(brackets[top].ch) === CLOSE.indexOf(ch)) { stack.pop(); match = top; depth = brackets[top].depth; brackets[top].match = idx; }
+        }
+        brackets.push({ pos: m.index, ch, depth, match });
+        bracketAt.set(m.index, idx);
+        out += `<span class="br${depth % 3}" id="${currentFile}-b${idx}">${esc(ch)}</span>`;
+      } else if (cls) out += `<span class="t-${cls}">${esc(m[0])}</span>`;
+      else out += esc(m[0]);
+      last = re.lastIndex;
+    }
+    out += esc(src.slice(last)) + "\n";
+    hlCode.innerHTML = out;
+    syncScroll();
+    matchBracket();
+  }
+  function syncScroll() {
+    hlCode.style.transform = `translate(${-codeEl.scrollLeft}px, ${-codeEl.scrollTop}px)`;
+    gutter.scrollTop = codeEl.scrollTop;
+  }
+  function matchBracket() {
+    marked.forEach(el => el.classList.remove("bm", "bx"));
+    marked = [];
+    if (codeEl.selectionStart !== codeEl.selectionEnd || document.activeElement !== codeEl) return;
+    const p = codeEl.selectionStart;
+    let idx = bracketAt.get(p - 1);
+    if (idx === undefined) idx = bracketAt.get(p);
+    if (idx === undefined) return;
+    const b = brackets[idx];
+    const self = document.getElementById(currentFile + "-b" + idx);
+    if (!self) return;
+    if (b.match >= 0) {
+      const other = document.getElementById(currentFile + "-b" + b.match);
+      [self, other].forEach(el => { if (el) { el.classList.add("bm"); marked.push(el); } });
+    } else { self.classList.add("bx"); marked.push(self); }
+  }
+  onEditors("scroll", syncScroll);
+  ["keyup", "mouseup", "focus", "blur"].forEach(ev => onEditors(ev, matchBracket));
+  document.addEventListener("selectionchange", () => { const ed = EDITORS.find(x => x.ta === document.activeElement); if (ed) { activate(ed); matchBracket(); } });
+  onEditors("input", () => {
+    if (currentFile === "jsx") state.jsx = codeEl.value; else state.css = codeEl.value;
+    lastRun.status = lastRun.status === "not run" ? "not run" : "stale (edited since last run)";
+    $("saveState").textContent = "Saving…";
+    updateGutter(); save();
+  });
+  let programmatic = false;
+  function insert(text) {
+    programmatic = true;
+    try {
+      if (!document.execCommand("insertText", false, text)) codeEl.setRangeText(text, codeEl.selectionStart, codeEl.selectionEnd, "end");
+      codeEl.dispatchEvent(new Event("input"));
+    } finally { programmatic = false; }
+  }
+
+  // ---------- autocomplete ----------
+  const ac = (() => {
+    const list = $("acList");
+    const S = (label, insert, detail, kind = "ƒ") => ({ label, insert, detail, kind });
+    const HOOKS = [
+      S("useState", "const [value, setValue] = useState($0);", "[state, setState]", "⚛"),
+      S("useEffect", "useEffect(() => {\n  $0\n}, []);", "(effect, deps)", "⚛"),
+      S("useRef", "useRef($0)", "{ current }", "⚛"),
+      S("useReducer", "const [state, dispatch] = useReducer(reducer, $0);", "(reducer, init)", "⚛"),
+      S("useMemo", "useMemo(() => $0, [])", "(fn, deps)", "⚛"),
+      S("useCallback", "useCallback(($0) => {\n  \n}, [])", "(fn, deps)", "⚛"),
+      S("useLayoutEffect", "useLayoutEffect(() => {\n  $0\n}, []);", "(effect, deps)", "⚛"),
+      S("useId", "useId()", "stable id", "⚛"),
+      S("useContext", "useContext($0)", "(Context)", "⚛"),
+      S("createContext", "createContext($0)", "(default)", "⚛"),
+      S("forwardRef", "forwardRef(function $0(props, ref) {\n  \n})", "(render)", "⚛"),
+      S("memo", "memo($0)", "(Component)", "⚛"),
+      S("Fragment", "Fragment", "<>…</>", "⚛")
+    ];
+    const SNIPPETS = [
+      S("component", "function $0() {\n  return (\n    <div></div>\n  );\n}", "function component", "▤"),
+      S("reducer", "function reducer(state, action) {\n  switch (action.type) {\n    case '$0':\n      return { ...state };\n    default:\n      return state;\n  }\n}", "switch reducer", "▤"),
+      S("fetchGet", "const res = await fetch('$0');\nif (!res.ok) throw new Error((await res.json()).error);\nconst data = await res.json();", "GET + error check", "▤"),
+      S("fetchPost", "const res = await fetch('$0', {\n  method: 'POST',\n  headers: { 'Content-Type': 'application/json' },\n  body: JSON.stringify(data),\n});\nconst body = await res.json();\nif (!res.ok) throw new Error(body.error);", "POST JSON", "▤"),
+      S("abort", "const controller = new AbortController();\n$0\nreturn () => controller.abort();", "AbortController in effect", "▤"),
+      S("debounce", "useEffect(() => {\n  const id = setTimeout(() => {\n    $0\n  }, 300);\n  return () => clearTimeout(id);\n}, [query]);", "debounced effect", "▤"),
+      S("trycatch", "try {\n  $0\n} catch (err) {\n  \n}", "try / catch", "▤"),
+      S("forof", "for (const item of $0) {\n  \n}", "for…of", "▤"),
+      S("map", "{items.map((item) => (\n  <li key={item.id}>$0</li>\n))}", "list render", "▤"),
+      S("arrow", "($0) => {\n  \n}", "arrow function", "▤"),
+      S("handler", "function handle$0(e) {\n  \n}", "event handler", "▤")
+    ];
+    const KW = ["const","let","function","return","async","await","if","else","for","while","switch","case","break","default","new","typeof","null","undefined","true","false","throw","import","export","class","this","of","in","delete","instanceof","continue"].map(k => S(k, k, "keyword", "k"));
+    const GLOBALS = [
+      S("fetch", "fetch($0)", "(url, init)", "ƒ"), S("console.log", "console.log($0)", "", "ƒ"), S("console.error", "console.error($0)", "", "ƒ"),
+      S("setTimeout", "setTimeout(() => {\n  $0\n}, 0)", "(fn, ms) → id", "ƒ"), S("clearTimeout", "clearTimeout($0)", "(id)", "ƒ"),
+      S("setInterval", "setInterval(() => {\n  $0\n}, 1000)", "(fn, ms) → id", "ƒ"), S("clearInterval", "clearInterval($0)", "(id)", "ƒ"),
+      S("AbortController", "AbortController()", "{ signal, abort() }", "◇"), S("JSON.stringify", "JSON.stringify($0)", "(value)", "ƒ"), S("JSON.parse", "JSON.parse($0)", "(text)", "ƒ"),
+      S("Object.entries", "Object.entries($0)", "→ [key, value][]", "ƒ"), S("Object.keys", "Object.keys($0)", "→ string[]", "ƒ"), S("Object.values", "Object.values($0)", "→ any[]", "ƒ"),
+      S("Object.fromEntries", "Object.fromEntries($0)", "(entries)", "ƒ"), S("Array.from", "Array.from($0)", "({ length: n }, fn)", "ƒ"), S("Array.isArray", "Array.isArray($0)", "(value)", "ƒ"),
+      S("Promise.all", "Promise.all($0)", "(promises)", "ƒ"), S("Number.isNaN", "Number.isNaN($0)", "(value)", "ƒ"), S("Math.max", "Math.max($0)", "", "ƒ"), S("Math.min", "Math.min($0)", "", "ƒ"),
+      S("document.activeElement", "document.activeElement", "focused element", "◇"), S("document.getElementById", "document.getElementById($0)", "(id)", "ƒ"),
+      S("Error", "Error($0)", "(message)", "◇"), S("Set", "Set($0)", "(iterable)", "◇"), S("Map", "Map($0)", "(entries)", "◇"), S("String", "String($0)", "", "ƒ"), S("Number", "Number($0)", "", "ƒ")
+    ];
+    const MEMBERS = [
+      ["map","map(($0) => )","(item, i) → new array"],["filter","filter(($0) => )","(item) → kept items"],["reduce","reduce((acc, item) => $0, )","(fn, init)"],
+      ["find","find(($0) => )","→ first match"],["findIndex","findIndex(($0) => )","→ index or -1"],["some","some(($0) => )","→ boolean"],["every","every(($0) => )","→ boolean"],
+      ["forEach","forEach(($0) => )","(item, i)"],["includes","includes($0)","→ boolean"],["indexOf","indexOf($0)","→ index or -1"],["slice","slice($0)","(start, end)"],
+      ["splice","splice($0)","(start, deleteCount, …items)"],["concat","concat($0)",""],["join","join($0)","(separator)"],["split","split($0)","(separator)"],
+      ["sort","sort((a, b) => $0)","(compare) mutates"],["toSorted","toSorted((a, b) => $0)","copy, sorted"],["push","push($0)","mutates"],["at","at($0)","(index)"],["fill","fill($0)","(value)"],["length","length","number"],
+      ["trim","trim()",""],["toLowerCase","toLowerCase()",""],["toUpperCase","toUpperCase()",""],["startsWith","startsWith($0)","→ boolean"],["endsWith","endsWith($0)","→ boolean"],
+      ["padStart","padStart($0)","(length, fill)"],["replace","replace($0)","(pattern, replacement)"],["replaceAll","replaceAll($0)",""],["match","match($0)","(regex)"],["test","test($0)","(string) → boolean"],
+      ["preventDefault","preventDefault()","event"],["stopPropagation","stopPropagation()","event"],["target","target","event target"],["currentTarget","currentTarget",""],["key","key","'Enter' | 'ArrowLeft' …"],
+      ["clipboardData","clipboardData","paste event"],["getData","getData('text')","clipboard text"],["value","value",""],["checked","checked",""],["current","current","ref value"],
+      ["focus","focus()",""],["blur","blur()",""],["select","select()","select input text"],["scrollIntoView","scrollIntoView({ block: 'nearest' })",""],["setSelectionRange","setSelectionRange($0)","(start, end)"],
+      ["querySelector","querySelector($0)","(selector)"],["addEventListener","addEventListener('$0', )","(type, fn)"],["removeEventListener","removeEventListener('$0', )","(type, fn)"],
+      ["then","then(($0) => )",""],["catch","catch(($0) => )",""],["finally","finally(() => $0)",""],["json","json()","→ Promise<data>"],["ok","ok","status 200–299"],["status","status","HTTP status"],
+      ["signal","signal","AbortSignal"],["abort","abort()","cancel request"],["aborted","aborted","boolean"],["name","name","'AbortError' …"],["message","message","error text"],
+      ["has","has($0)","Set/Map"],["get","get($0)","Map"],["set","set($0)","Map"],["add","add($0)","Set"],["delete","delete($0)","Set/Map"],["size","size","Set/Map"]
+    ].map(([l, i, d]) => S(l, i, d, "·"));
+    const TAGS = ["div","span","a","button","p","h1","h2","h3","h4","ul","ol","li","section","article","main","header","footer","nav","aside","figure","figcaption","blockquote","cite","time","strong","em","small","dl","dt","dd","svg","path","img","picture","source","input","label","form","br","hr","abbr"]
+      .map(t => S(t, ["input","img","br","hr","source"].includes(t) ? t + " $0>" : t + ">$0</" + t + ">", "element", "<>"));
+    const ATTR_EXPR = ["onClick","onChange","onKeyDown","onKeyUp","onPaste","onFocus","onBlur","onSubmit","onInput","onMouseDown","value","defaultValue","disabled","checked","ref","key","style","autoFocus","tabIndex","maxLength","required","aria-expanded","aria-selected","aria-invalid","aria-busy","hidden"];
+    const ATTR_STR = ["className","type","placeholder","inputMode","autoComplete","htmlFor","id","name","role","pattern","aria-label","aria-labelledby","aria-describedby","aria-live","aria-controls","aria-activedescendant","aria-autocomplete","aria-haspopup","aria-current","href","alt"];
+    const HTML_ATTRS = ["class","id","href","type","role","alt","src","for","name","value","title","hidden","tabindex","lang","aria-label","aria-labelledby","aria-describedby","aria-hidden","aria-expanded","aria-controls","aria-current","aria-haspopup","aria-live","viewBox","fill","stroke","d","width","height","loading","target","rel","datetime","style"]
+      .map(a => S(a, a === "hidden" ? "hidden" : a + '="$0"', '"…"', "@"));
+    const CSS_VALUES = ["flex","grid","inline-flex","inline-block","block","none","center","space-between","flex-start","flex-end","start","end","stretch","relative","absolute","sticky","fixed","hidden","auto","100%","currentColor","transparent","inherit","border-box","padding-box","nowrap","pointer","uppercase","tabular-nums","balance","ease","ease-out","ease-in-out","infinite","alternate","both","no-repeat","cover","999px","1px solid $0","linear-gradient($0)","radial-gradient($0)","var(--$0)","calc($0)","clamp($0)","min($0)","max($0)","repeat(auto-fit, minmax($0, 1fr))","translateX($0)","translateY($0)","translate($0)","scale($0)","rotate($0)","cubic-bezier($0)","rgba($0)","hsl($0)","url($0)","transform 200ms ease$0","opacity 200ms ease$0"]
+      .map(x => S(x.replace("$0", ""), x, "value", "="));
+    const ATTRS = [...ATTR_EXPR.map(a => S(a, a + "={$0}", "{…}", "@")), ...ATTR_STR.map(a => S(a, a + '="$0"', '"…"', "@"))];
+    const CSS_PROPS = ["display","flex","flex-direction","align-items","justify-content","gap","grid-template-columns","width","height","max-width","min-width","margin","padding","border","border-radius","border-color","outline","outline-offset","box-shadow","background","color","font","font-size","font-weight","font-family","line-height","letter-spacing","text-align","text-transform","position","top","left","right","bottom","inset","z-index","overflow","opacity","transform","transition","cursor","pointer-events","box-sizing","list-style","white-space","caret-color","appearance"]
+      .map(p => S(p, p + ": $0;", "property", "#"));
+    CSS_PROPS.push(S(":focus-visible", ":focus-visible {\n  $0\n}", "selector", "#"), S("@media", "@media (max-width: 600px) {\n  $0\n}", "at-rule", "#"), S("@keyframes", "@keyframes $0 {\n  from {}\n  to {}\n}", "at-rule", "#"), S("prefers-reduced-motion", "@media (prefers-reduced-motion: reduce) {\n  $0\n}", "at-rule", "#"));
+
+    let items = [], sel = 0, from = 0, open = false;
+    const canvas = document.createElement("canvas").getContext("2d");
+
+    function fileWords(exclude) {
+      const set = new Set();
+      for (const m of codeEl.value.matchAll(/[A-Za-z_$][\w$]{2,}/g)) if (m[0] !== exclude) set.add(m[0]);
+      return [...set].map(w => S(w, w, "in file", "≡"));
+    }
+    function context() {
+      const v = codeEl.value, pos = codeEl.selectionStart;
+      const word = (v.slice(0, pos).match(/[\w$-]*$/) || [""])[0];
+      const start = pos - word.length;
+      const before = v[start - 1];
+      if (currentFile === "css") {
+        const b = Math.max(v.lastIndexOf(";", start - 1), v.lastIndexOf("{", start - 1), v.lastIndexOf("}", start - 1));
+        const seg = v.slice(b + 1, start);
+        if (b >= 0 && v[b] !== "}" && seg.includes(":")) return { start, word, pool: CSS_VALUES };
+        return { start, word, pool: CSS_PROPS };
+      }
+      // index.html: tags after "<", attributes inside a tag, nothing in text
+      if (before === "<") return { start, word, pool: TAGS, always: true };
+      {
+        const lt = v.lastIndexOf("<", start - 1), gt = v.lastIndexOf(">", start - 1);
+        const inside = lt > gt ? v.slice(lt, start) : "";
+        const quotes = (inside.match(/"/g) || []).length;
+        if (lt > gt && /^<[A-Za-z][\w-]*\s/.test(inside) && quotes % 2 === 0 && /\s$/.test(v.slice(0, start))) return { start, word, pool: HTML_ATTRS, always: true };
+        return null;
+      }
+      if (before === ".") {
+        const obj = (v.slice(0, start - 1).match(/[\w$]+$/) || [""])[0];
+        const pool = obj === "console" ? ["log","error","warn","info","table"].map(x => S(x, x + "($0)", "", "ƒ"))
+          : obj === "JSON" ? [S("stringify","stringify($0)","",""), S("parse","parse($0)","","")] : [...MEMBERS, ...fileWords(word)];
+        return { start, word, pool, always: true };
+      }
+      if (before === "<") {
+        const comps = fileWords(word).filter(w => /^[A-Z]/.test(w.label)).map(w => S(w.label, w.label + " $0/>", "component", "<>"));
+        return { start, word, pool: [...TAGS, ...comps], always: true };
+      }
+      const lineToCaret = v.slice(v.lastIndexOf("\n", start - 1) + 1, start);
+      const lastLt = v.lastIndexOf("<", start), lastGt = v.lastIndexOf(">", start - 1);
+      const inTag = lastLt > lastGt && /^<[A-Za-z][\w.]*\s/.test(v.slice(lastLt, start)) && !/=\s*\{[^}]*$/.test(v.slice(lastLt, start)) && /\s$/.test(v.slice(0, start));
+      if (inTag) return { start, word, pool: ATTRS, always: true };
+      // no suggestions inside strings or plain JSX text, so Enter still makes a new line there
+      for (const q of ['"', "'", "`"]) if ((lineToCaret.split(q).length - 1) % 2 === 1) return null;
+      if (lastGt > lastLt && v[lastGt - 1] !== "=") {
+        const after = v.slice(lastGt + 1, start);
+        if ((after.match(/\{/g) || []).length === (after.match(/\}/g) || []).length && !/[;()]/.test(after)) return null;
+      }
+      return { start, word: word.replace(/^-+/, ""), pool: [...SNIPPETS, ...HOOKS, ...KW, ...GLOBALS, ...fileWords(word)] };
+    }
+    function rank(pool, word) {
+      const w = word.toLowerCase(), seen = new Set(), out = [];
+      const add = (x) => { if (!seen.has(x.label)) { seen.add(x.label); out.push(x); } };
+      pool.filter(x => x.label.toLowerCase().startsWith(w)).forEach(add);
+      if (w.length >= 2) pool.filter(x => x.label.toLowerCase().includes(w)).forEach(add);
+      return out.filter(x => x.label !== word).slice(0, 9);
+    }
+    function show(force) {
+      if (!$("acOn").checked) return close();
+      const c = context();
+      if (!c) return close();
+      if (!force && !c.always && c.word.length < 1) return close();
+      items = rank(c.pool, c.word);
+      if (!items.length) return close();
+      from = c.start; sel = 0; open = true;
+      render(c.word);
+      place();
+    }
+    function render(word) {
+      list.innerHTML = "";
+      items.forEach((it, i) => {
+        const li = document.createElement("li");
+        li.id = "ac-" + i; li.setAttribute("role", "option"); li.setAttribute("aria-selected", i === sel);
+        const k = document.createElement("span"); k.className = "k"; k.textContent = it.kind;
+        const l = document.createElement("span"); l.className = "l";
+        const n = word && it.label.toLowerCase().startsWith(word.toLowerCase()) ? word.length : 0;
+        const b = document.createElement("b"); b.textContent = it.label.slice(0, n); l.append(b, it.label.slice(n));
+        const d = document.createElement("span"); d.className = "d"; d.textContent = it.detail || "";
+        li.append(k, l, d);
+        li.addEventListener("mousedown", (e) => { e.preventDefault(); sel = i; accept(); });
+        list.append(li);
+      });
+      list.hidden = false;
+      codeEl.setAttribute("aria-activedescendant", "ac-" + sel);
+    }
+    function place() {
+      const v = codeEl.value, pos = from;
+      const lines = v.slice(0, pos).split("\n");
+      const cs = getComputedStyle(codeEl);
+      canvas.font = cs.fontSize + " " + cs.fontFamily;
+      const x = parseFloat(cs.paddingLeft) + canvas.measureText(lines[lines.length - 1]).width - codeEl.scrollLeft + gutter.offsetWidth;
+      const lh = parseFloat(cs.lineHeight) || 20;
+      const y = parseFloat(cs.paddingTop) + (lines.length - 1) * lh - codeEl.scrollTop;
+      const box = codeEl.closest(".editor").getBoundingClientRect();
+      const h = list.offsetHeight, w = list.offsetWidth;
+      list.style.left = Math.max(4, Math.min(x - 28, box.width - w - 8)) + "px";
+      list.style.top = (y + lh + h + 8 > box.height ? Math.max(4, y - h - 4) : y + lh + 2) + "px";
+    }
+    function move(d) { sel = (sel + d + items.length) % items.length; [...list.children].forEach((li, i) => li.setAttribute("aria-selected", i === sel)); list.children[sel].scrollIntoView({ block: "nearest" }); codeEl.setAttribute("aria-activedescendant", "ac-" + sel); }
+    function accept() {
+      const it = items[sel]; if (!it) return close();
+      const v = codeEl.value, pos = codeEl.selectionStart;
+      const ls = v.lastIndexOf("\n", from - 1) + 1;
+      const indent = (v.slice(ls).match(/^ */) || [""])[0];
+      let text = it.insert.replace(/\n/g, "\n" + indent);
+      let caret = text.indexOf("$0");
+      text = text.replace("$0", "");
+      if (caret < 0) caret = text.length;
+      let end = pos;
+      while (end < v.length && /[\w$-]/.test(v[end])) end++; // replace the rest of the word too
+      close();
+      codeEl.setSelectionRange(from, end);
+      insert(text);
+      codeEl.setSelectionRange(from + caret, from + caret);
+    }
+    function close() { open = false; list.hidden = true; items = []; codeEl.removeAttribute("aria-activedescendant"); }
+    function handleKey(e) {
+      if ((e.ctrlKey) && e.code === "Space") { e.preventDefault(); show(true); return true; }
+      if (!open) return false;
+      if (e.key === "ArrowDown") { e.preventDefault(); move(1); return true; }
+      if (e.key === "ArrowUp") { e.preventDefault(); move(-1); return true; }
+      if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey && !e.metaKey && !e.ctrlKey) { e.preventDefault(); accept(); return true; }
+      if (e.key === "Escape") { e.preventDefault(); close(); return true; }
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End") close();
+      return false;
+    }
+    onEditors("blur", () => setTimeout(close, 100));
+    onEditors("scroll", () => { if (open) place(); });
+    onEditors("mousedown", close);
+    return { show, close, handleKey, isOpen: () => open };
+  })();
+
+  // typing triggers suggestions; our own inserts don't
+  onEditors("input", (e) => {
+    if (programmatic || !e.inputType) return;
+    if (e.inputType === "insertText" && /[\w$.<\s-]/.test(e.data || "")) {
+      if (/\s/.test(e.data) ) {
+        // a space inside a JSX tag opens attribute suggestions
+        const v = codeEl.value, p = codeEl.selectionStart;
+        const lt = v.lastIndexOf("<", p), gt = v.lastIndexOf(">", p - 1);
+        if (currentFile === "jsx" && lt > gt && /^<[A-Za-z][\w-]*\s/.test(v.slice(lt, p))) ac.show(); else ac.close();
+      } else ac.show();
+    } else if (e.inputType === "deleteContentBackward" && ac.isOpen()) ac.show();
+    else ac.close();
+  });
+
+  // brackets, quotes and JSX tags close themselves
+  const PAIRS = { "(": ")", "[": "]", "{": "}", '"': '"', "'": "'", "`": "`" };
+  function autoClose(e) {
+    if (!$("acOn").checked || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return false;
+    const v = codeEl.value, a = codeEl.selectionStart, b = codeEl.selectionEnd, next = v[a] || "", prev = v[a - 1] || "";
+    if (e.key === "Backspace" && a === b && PAIRS[prev] && PAIRS[prev] === next) {
+      e.preventDefault(); codeEl.setSelectionRange(a - 1, a + 1); insert(""); return true;
+    }
+    if (a === b && [")", "]", "}", '"', "'", "`"].includes(e.key) && next === e.key) {
+      e.preventDefault(); codeEl.setSelectionRange(a + 1, a + 1); return true;
+    }
+    if (PAIRS[e.key]) {
+      const quote = /["'`]/.test(e.key);
+      if (quote && a === b && /[\w$]/.test(prev)) return false; // don't, it's
+      if (a === b && !quote && /[\w$]/.test(next)) return false;
+      e.preventDefault();
+      const selText = v.slice(a, b);
+      insert(e.key + selText + PAIRS[e.key]);
+      codeEl.setSelectionRange(a + 1, a + 1 + selText.length);
+      return true;
+    }
+    if (e.key === ">" && currentFile === "jsx" && a === b) {
+      const lt = v.lastIndexOf("<", a - 1), gt = v.lastIndexOf(">", a - 1);
+      const m = lt > gt ? v.slice(lt, a).match(/^<([A-Za-z][\w.]*)(\s[^<>]*)?$/) : null;
+      if (m && !/^(img|input|br|hr|source|meta|link|path)$/i.test(m[1]) && !/\/\s*$/.test(v.slice(lt, a)) && !/=\s*$/.test(v.slice(lt, a)) && (v.slice(lt, a).match(/\{/g) || []).length === (v.slice(lt, a).match(/\}/g) || []).length) {
+        e.preventDefault();
+        insert("></" + m[1] + ">");
+        codeEl.setSelectionRange(a + 1, a + 1);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  let echo = null;   // after "</" auto-completes, re-typing the same tag name is skipped
+  onEditors("mousedown", () => { echo = null; });
+  onEditors("keydown", (e) => {
+    if (echo) {
+      const at = codeEl.selectionStart;
+      if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && at === codeEl.selectionEnd && at === echo.pos && e.key.toLowerCase() === echo.text[0].toLowerCase()) {
+        e.preventDefault(); echo.text = echo.text.slice(1); if (!echo.text) echo = null; return;
+      }
+      if (e.key !== "Shift") echo = null;
+    }
+    if (ac.handleKey(e)) return;
+    if (autoClose(e)) return;
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); run(true); return; }
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const v = codeEl.value, a = codeEl.selectionStart, b = codeEl.selectionEnd;
+      if (e.shiftKey) {
+        // outdent every selected line (or the current line) by one level
+        const ls = v.lastIndexOf("\n", a - 1) + 1;
+        const endNl = v.indexOf("\n", Math.max(a, b - (b > a && v[b - 1] === "\n" ? 1 : 0)));
+        const le = endNl < 0 ? v.length : endNl;
+        const lines = v.slice(ls, le).split("\n");
+        let firstCut = 0, total = 0;
+        const out = lines.map((ln, k) => { const cut = ln.startsWith("  ") ? 2 : ln.startsWith(" ") ? 1 : 0; if (k === 0) firstCut = cut; total += cut; return ln.slice(cut); }).join("\n");
+        if (total) {
+          codeEl.setSelectionRange(ls, le); insert(out);
+          if (a === b) { const p = Math.max(ls, a - firstCut); codeEl.setSelectionRange(p, p); }
+          else codeEl.setSelectionRange(Math.max(ls, a - firstCut), b - total);
+        }
+      } else if (a !== b && v.slice(a, b).includes("\n")) {
+        const ls = v.lastIndexOf("\n", a - 1) + 1;
+        const block = v.slice(ls, b).replace(/^/gm, "  ");
+        codeEl.setSelectionRange(ls, b); insert(block);
+      } else insert("  ");
+      return;
+    }
+    if (e.key === "Enter" && !e.isComposing && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      const v = codeEl.value, a = codeEl.selectionStart, b = codeEl.selectionEnd;
+      const ls = v.lastIndexOf("\n", a - 1) + 1;
+      const before = v.slice(ls, a);
+      if (a === b && /^ *$/.test(before)) {
+        codeEl.setSelectionRange(ls, ls); insert("\n");
+        const pos = ls + 1 + before.length; codeEl.setSelectionRange(pos, pos);
+        return;
+      }
+      const indent = (before.match(/^ */) || [""])[0];   // only the indentation left of the caret
+      const prev = before.trimEnd();
+      const opens = currentFile === "css" ? /[{([]$/.test(prev) : (/[{([]$/.test(prev) || (/>$/.test(prev) && htmlNet(prev) > 0));
+      let after = b; while (v[after] === " ") after++;   // spaces right of the caret don't carry over
+      const rest = v.slice(after, after + 2);
+      const closesNext = /^[})\]]/.test(rest) || (currentFile !== "css" && rest === "</");
+      codeEl.setSelectionRange(a, after);
+      if (opens && closesNext) {
+        insert("\n" + indent + "  " + "\n" + indent);
+        const pos = a + 1 + indent.length + 2;
+        codeEl.setSelectionRange(pos, pos);
+      } else insert("\n" + indent + (opens ? "  " : ""));
+      return;
+    }
+    // typing "}" on a blank line moves it back one level
+    if (e.key === "}" && !e.metaKey && !e.ctrlKey && codeEl.selectionStart === codeEl.selectionEnd) {
+      const v = codeEl.value, a = codeEl.selectionStart, ls = v.lastIndexOf("\n", a - 1) + 1, before = v.slice(ls, a);
+      if (before.length >= 2 && /^ +$/.test(before)) { e.preventDefault(); codeEl.setSelectionRange(a - 2, a); insert("}"); return; }
+    }
+    // typing "</" completes the nearest open tag and lines it up with its opening tag
+    if (e.key === "/" && currentFile !== "css" && !e.metaKey && !e.ctrlKey && codeEl.selectionStart === codeEl.selectionEnd) {
+      const v = codeEl.value, a = codeEl.selectionStart;
+      if (v[a - 1] === "<" && !/^[\w-]*>/.test(v.slice(a))) {
+        const open = unclosedTag(v.slice(0, a - 1));
+        if (open) {
+          e.preventDefault(); ac.close();
+          const ls = v.lastIndexOf("\n", a - 2) + 1;
+          if (/^ *$/.test(v.slice(ls, a - 1))) { codeEl.setSelectionRange(ls, a); insert(open.indent + "</" + open.name + ">"); }
+          else insert("/" + open.name + ">");
+          echo = { text: open.name + ">", pos: codeEl.selectionStart };
+          return;
+        }
+      }
+    }
+    // Backspace inside leading indentation removes one level
+    if (e.key === "Backspace" && !e.metaKey && !e.ctrlKey && !e.altKey && codeEl.selectionStart === codeEl.selectionEnd) {
+      const v = codeEl.value, a = codeEl.selectionStart, ls = v.lastIndexOf("\n", a - 1) + 1, before = v.slice(ls, a);
+      if (before.length >= 2 && /^ +$/.test(before)) { e.preventDefault(); const n = before.length % 2 === 0 ? 2 : 1; codeEl.setSelectionRange(a - n, a); insert(""); return; }
+    }
+  });
+
+  // ---------- HTML structure helpers for indentation ----------
+  const VOID_TAGS = /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr|path|circle|rect|line|polyline|polygon|ellipse|stop|use)$/i;
+  function htmlNet(line) {
+    let n = 0;
+    for (const m of line.replace(/<!--[\s\S]*?-->/g, "").matchAll(/<(\/?)([A-Za-z][\w-]*)\b[^>]*?(\/?)>/g)) {
+      if (m[3] || (!m[1] && VOID_TAGS.test(m[2]))) continue;
+      n += m[1] ? -1 : 1;
+    }
+    return n;
+  }
+  function unclosedTag(text) {
+    const stack = [];
+    const src = text.replace(/<!--[\s\S]*?-->/g, (c) => " ".repeat(c.length));
+    for (const m of src.matchAll(/<(\/?)([A-Za-z][\w-]*)\b[^>]*?(\/?)>/g)) {
+      const name = m[2].toLowerCase();
+      if (m[3] || (!m[1] && VOID_TAGS.test(name))) continue;
+      if (!m[1]) { stack.push({ name: m[2], pos: m.index }); continue; }
+      for (let k = stack.length - 1; k >= 0; k--) { if (stack[k].name.toLowerCase() === name) { stack.length = k; break; } }
+    }
+    const top = stack[stack.length - 1];
+    if (!top) return null;
+    const ls = text.lastIndexOf("\n", top.pos - 1) + 1;
+    return { name: top.name, indent: (text.slice(ls).match(/^ */) || [""])[0] };
+  }
+
+  // ---------- run ----------
+  const consoleBody = $("consoleBody");
+  function logLine(type, text) {
+    const d = document.createElement("div"); d.className = "line " + type; d.textContent = text;
+    consoleBody.append(d); consoleBody.scrollTop = consoleBody.scrollHeight;
+  }
+  $("clearConsole").onclick = () => { consoleBody.innerHTML = ""; };
+
+  window.addEventListener("message", (e) => {
+    if (e.source !== $("preview").contentWindow || !e.data || !e.data.__mock) return;
+    const text = (e.data.args || []).join(" ");
+    lastRun.logs.push({ type: e.data.type, text: clip(text, 600) });
+    if (e.data.type === "error") { lastRun.status = "runtime error"; $("runState").textContent = "Runtime error"; }
+    logLine(e.data.type === "log" || e.data.type === "info" ? "" : e.data.type, text);
+  });
+
+  const BASE_CSS = "*, *::before, *::after { box-sizing: border-box; }";
+  const CAPTURE = `<script>
+(function(){
+  const fmt = (v) => { if (v instanceof Error) return v.message; if (typeof v === 'string') return v; try { return JSON.stringify(v); } catch (e) { return String(v); } };
+  const send = (type, args) => { try { parent.postMessage({ __mock: 1, type, args: args.map(fmt) }, '*'); } catch (e) {} };
+  ['log','info','warn','error'].forEach(k => { const o = console[k].bind(console); console[k] = (...a) => { send(k, a); o(...a); }; });
+  window.addEventListener('error', (e) => send('error', [e.error ? (e.error.message || String(e.error)) : e.message]));
+})();
+<\/script>`;
+  function buildDoc(html, css, opts) {
+    opts = opts || {};
+    const safeCss = String(css).replace(/<\/style/gi, "<\\/style");
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
+      `<style>${BASE_CSS}</style><style>${safeCss}</style>` +
+      (opts.still ? `<style>*, *::before, *::after { pointer-events: none !important; animation: none !important; transition: none !important; }</style>` : "") +
+      (opts.capture ? CAPTURE : "") + `</head><body>${html}</body></html>`;
+  }
+  function buildTarget() {
+    const p = problem(); if (!p) return;
+    $("target").srcdoc = buildDoc(p.refHtml, p.refCss, { still: !$("targetInteractive").checked });
+  }
+  // Render both frames at the design's own width and scale them to the pane, so wide designs fit and Overlay lines up.
+  function fitFrames() {
+    const p = problem(); const wrap = $("previewWrap");
+    const W = wrap.clientWidth, H = wrap.clientHeight;
+    if (!W || !H) return;
+    const canvas = p && p.canvas ? p.canvas : W;
+    const s = Math.min(1, W / canvas);
+    ["preview", "target"].forEach(id => {
+      const f = $(id);
+      f.style.width = (s < 1 ? canvas : W) + "px";
+      f.style.height = (H / s) + "px";
+      f.style.transform = s < 1 ? `scale(${s})` : "none";
+    });
+    $("runState").title = s < 1 ? `Shown at ${Math.round(s * 100)}% of a ${canvas}px-wide window` : "";
+  }
+  try { new ResizeObserver(fitFrames).observe($("previewWrap")); } catch { window.addEventListener("resize", fitFrames); }
+  function setView(v) {
+    $("previewWrap").dataset.view = v;
+    [["result", "viewResult"], ["target", "viewTarget"], ["overlay", "viewOverlay"], ["spec", "viewSpec"]].forEach(([k, id]) => $(id).setAttribute("aria-selected", k === v));
+    $("viewTools").hidden = v === "result" || v === "spec";
+    $("opacityWrap").hidden = v !== "overlay";
+    $("interactWrap").hidden = v !== "target";
+    $("inspectWrap").hidden = v !== "target";
+    syncInspect();
+  }
+  $("viewSpec").onclick = () => setView("spec");
+  $("viewResult").onclick = () => setView("result");
+  $("viewTarget").onclick = () => setView("target");
+  $("viewOverlay").onclick = () => setView("overlay");
+  $("overlayOpacity").oninput = (e) => $("previewWrap").style.setProperty("--ov", e.target.value / 100);
+  $("targetInteractive").onchange = () => { buildTarget(); syncInspect(); };
+  $("target").addEventListener("load", () => { if (problem()) buildSpec(); });
+  $("inspectOn").onchange = syncInspect;
+
+  // ---------- Inspect: read values off the target design, like a design tool's inspect panel ----------
+  let pinned = null;
+  function syncInspect() {
+    const on = $("inspectOn").checked && !$("targetInteractive").checked && $("previewWrap").dataset.view === "target";
+    $("previewWrap").classList.toggle("inspecting", on);
+    if (!on) { $("inspectBox").hidden = true; $("inspectCard").hidden = true; pinned = null; $("inspectCard").classList.remove("pinned"); }
+  }
+  const hex2 = (n) => Math.round(n).toString(16).padStart(2, "0");
+  function toHex(c) {
+    const m = String(c).match(/rgba?\(([^)]+)\)/); if (!m) return c;
+    const [r, g, b, a] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+    const hex = "#" + hex2(r) + hex2(g) + hex2(b);
+    return a !== undefined && a < 1 ? `${hex} ${Math.round(a * 100)}%` : hex;
+  }
+  const clean = (v) => String(v).replace(/rgba?\([^)]+\)/g, (c) => toHex(c));
+  function box4(cs, p) {
+    const v = ["top", "right", "bottom", "left"].map(s => cs.getPropertyValue(p + "-" + s));
+    if (v.every(x => x === v[0])) return v[0];
+    if (v[0] === v[2] && v[1] === v[3]) return v[0] + " " + v[1];
+    return v.join(" ");
+  }
+  function targetScale() { const f = $("target"); return f.getBoundingClientRect().width / (f.offsetWidth || 1); }
+  function hitTest(clientX, clientY) {
+    const f = $("target"), doc = f.contentDocument; if (!doc || !doc.body) return null;
+    const fr = f.getBoundingClientRect(), s = targetScale();
+    const x = (clientX - fr.left) / s, y = (clientY - fr.top) / s;
+    let best = null, bestArea = Infinity;
+    doc.body.querySelectorAll("*").forEach(el => {
+      if (el.closest("svg") && el.tagName.toLowerCase() !== "svg") return;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height || x < r.left || x > r.right || y < r.top || y > r.bottom) return;
+      const area = r.width * r.height;
+      if (area <= bestArea) { best = el; bestArea = area; }
+    });
+    return best;
+  }
+  function describe(el) {
+    const cs = el.ownerDocument.defaultView.getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    const rows = [];
+    const add = (k, v, color) => rows.push([k, v, color]);
+    const tag = el.tagName.toLowerCase() + (el.classList.length ? "." + [...el.classList].join(".") : "");
+    add("size", `${Math.round(r.width)} × ${Math.round(r.height)}`);
+    const hasText = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+    if (hasText || /^(p|h\d|a|span|li|button|dt|dd|figcaption|blockquote)$/.test(el.tagName.toLowerCase())) {
+      add("font", `${cs.fontSize} / ${cs.fontWeight}` + (cs.lineHeight !== "normal" ? ` · lh ${cs.lineHeight}` : "") + (cs.letterSpacing !== "normal" ? ` · ls ${cs.letterSpacing}` : ""));
+      if (cs.textTransform !== "none") add("text-transform", cs.textTransform);
+      add("color", toHex(cs.color), cs.color);
+    }
+    if (cs.backgroundColor !== "rgba(0, 0, 0, 0)" && cs.backgroundColor !== "transparent") add("background", toHex(cs.backgroundColor), cs.backgroundColor);
+    if (cs.backgroundImage !== "none") add("background-image", clean(cs.backgroundImage).replace(/url\("data:[^)]*\)/, "url(svg icon, see Spec)"));
+    if (el.tagName.toLowerCase() === "svg") { add("fill", toHex(cs.fill), cs.fill); if (cs.stroke !== "none") add("stroke", toHex(cs.stroke) + " · " + cs.strokeWidth, cs.stroke); }
+    const pad = box4(cs, "padding"); if (pad !== "0px") add("padding", pad);
+    const mar = box4(cs, "margin"); if (mar !== "0px") add("margin", mar);
+    if (/flex|grid/.test(cs.display)) {
+      add("display", cs.display + (cs.display.includes("flex") ? ` · ${cs.flexDirection}` : ""));
+      if (cs.gap && cs.gap !== "normal" && cs.gap !== "0px") add("gap", cs.gap);
+      if (cs.display.includes("flex")) add("align", `${cs.alignItems} · justify ${cs.justifyContent}`);
+      if (cs.display.includes("grid") && cs.gridTemplateColumns !== "none") add("columns", cs.gridTemplateColumns);
+    }
+    const rad = cs.borderRadius; if (rad && rad !== "0px") add("radius", rad);
+    if (parseFloat(cs.borderTopWidth) > 0 || parseFloat(cs.borderBottomWidth) > 0) add("border", `${cs.borderTopWidth} ${cs.borderTopStyle} ${toHex(cs.borderTopColor)}` + (cs.borderTopWidth !== cs.borderBottomWidth ? " (varies by side)" : ""), cs.borderTopColor);
+    if (cs.boxShadow !== "none") add("shadow", clean(cs.boxShadow));
+    if (cs.position !== "static") add("position", cs.position + (cs.position === "absolute" ? ` · top ${cs.top} · right ${cs.right}` : ""));
+    if (parseFloat(cs.opacity) < 1) add("opacity", cs.opacity);
+    if (cs.transitionDuration && cs.transitionDuration !== "0s") add("transition", `${cs.transitionProperty} ${cs.transitionDuration} ${cs.transitionTimingFunction}`);
+    if (cs.animationName && cs.animationName !== "none") add("animation", `${cs.animationName} ${cs.animationDuration} ${cs.animationTimingFunction}`);
+    return { tag, rows };
+  }
+  function showInspect(el, clientPinned) {
+    const f = $("target"), wrap = $("previewWrap");
+    const s = targetScale(), fr = f.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    const bx = $("inspectBox");
+    bx.hidden = false;
+    bx.style.left = (fr.left - wr.left + r.left * s) + "px"; bx.style.top = (fr.top - wr.top + r.top * s) + "px";
+    bx.style.width = (r.width * s) + "px"; bx.style.height = (r.height * s) + "px";
+    $("inspectSize").textContent = `${Math.round(r.width)} × ${Math.round(r.height)}`;
+    const d = describe(el);
+    const card = $("inspectCard"); card.hidden = false; card.innerHTML = "";
+    const h = document.createElement("div"); h.className = "ih"; h.textContent = d.tag;
+    const hint = document.createElement("span"); hint.textContent = clientPinned ? "pinned · click the design to unpin" : "click to pin"; h.append(hint);
+    const dl = document.createElement("dl");
+    d.rows.forEach(([k, v, c]) => {
+      const dt = document.createElement("dt"); dt.textContent = k;
+      const dd = document.createElement("dd");
+      if (c) { const sw = document.createElement("span"); sw.className = "sw"; sw.style.background = c; dd.append(sw); }
+      dd.append(document.createTextNode(v));
+      dl.append(dt, dd);
+    });
+    card.append(h, dl);
+    if (clientPinned) {
+      const acts = document.createElement("div"); acts.className = "ia";
+      const cp = document.createElement("button"); cp.type = "button"; cp.className = "btn"; cp.style.padding = "3px 10px"; cp.style.fontSize = "12px"; cp.textContent = "Copy values";
+      cp.onclick = () => { copyText(d.rows.map(([k, v]) => `${k}: ${v}`).join("\n"), cp); };
+      acts.append(cp); card.append(acts);
+    }
+  }
+  const layer = $("inspectLayer");
+  layer.addEventListener("mousemove", (e) => { if (pinned) return; const el = hitTest(e.clientX, e.clientY); if (el) showInspect(el, false); else { $("inspectBox").hidden = true; $("inspectCard").hidden = true; } });
+  layer.addEventListener("mouseleave", () => { if (!pinned) { $("inspectBox").hidden = true; $("inspectCard").hidden = true; } });
+  layer.addEventListener("click", (e) => {
+    if (pinned) { pinned = null; $("inspectCard").classList.remove("pinned"); const el = hitTest(e.clientX, e.clientY); if (el) showInspect(el, false); return; }
+    const el = hitTest(e.clientX, e.clientY); if (!el) return;
+    pinned = el; showInspect(el, true); $("inspectCard").classList.add("pinned");
+  });
+  layer.addEventListener("wheel", (e) => { const w = $("target").contentWindow; if (w) { w.scrollBy(0, e.deltaY / targetScale()); if (pinned) showInspect(pinned, true); } }, { passive: true });
+  function copyText(text, btn) {
+    const flash = (msg, ok) => { if (!btn.dataset.old) btn.dataset.old = btn.textContent; btn.classList.toggle("copied", ok); btn.textContent = msg; setTimeout(() => { btn.classList.remove("copied"); btn.textContent = btn.dataset.old; delete btn.dataset.old; }, ok ? 900 : 1600); };
+    try { navigator.clipboard.writeText(text).then(() => flash("Copied", true), () => flash("Couldn't copy here", false)); } catch { flash("Couldn't copy here", false); }
+  }
+
+  // ---------- Spec: tokens and assets pulled from the design ----------
+  function splitDecls(body) {
+    const out = []; let cur = "", depth = 0, q = null;
+    for (const ch of body) {
+      if (q) { cur += ch; if (ch === q) q = null; continue; }
+      if (ch === '"' || ch === "'") { q = ch; cur += ch; continue; }
+      if (ch === "(") depth++; if (ch === ")") depth--;
+      if (ch === ";" && depth === 0) { out.push(cur); cur = ""; continue; }
+      cur += ch;
+    }
+    if (cur.trim()) out.push(cur);
+    return out.map(d => { const k = d.indexOf(":"); return k < 0 ? null : [d.slice(0, k).trim(), d.slice(k + 1).trim()]; }).filter(Boolean);
+  }
+  function parseRules(css) {
+    const rules = [];
+    const src = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const m of src.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const sel = m[1].trim().split("\n").pop().trim();
+      if (/^(from|to|\d+%)/.test(sel)) continue;
+      rules.push({ sel, decls: splitDecls(m[2]) });
+    }
+    return rules;
+  }
+  function buildSpec() {
+    const p = problem(); const panel = $("specPanel"); if (!p) { panel.innerHTML = ""; return; }
+    const rules = parseRules(p.refCss);
+    const vars = {}; rules.forEach(r => r.decls.forEach(([k, v]) => { if (k.startsWith("--")) vars[k] = v; }));
+    const resolve = (v) => v.replace(/var\((--[\w-]+)\)/g, (all, n) => vars[n] || all);
+    const uniq = (arr) => [...new Set(arr)];
+    const colors = uniq(rules.flatMap(r => r.decls.filter(([k]) => !k.startsWith("--")).flatMap(([, v]) => resolve(v).replace(/url\([^)]*\)/g, "").match(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)/g) || [])));
+    const type = []; rules.forEach(r => { const d = Object.fromEntries(r.decls); if (d["font-size"]) type.push({ size: d["font-size"], weight: d["font-weight"] || "400", lh: d["line-height"], ls: d["letter-spacing"], tt: d["text-transform"], sel: r.sel }); });
+    type.sort((a, b) => parseFloat(b.size) - parseFloat(a.size));
+    const pick = (props) => uniq(rules.flatMap(r => r.decls.filter(([k]) => props.includes(k)).map(([, v]) => resolve(v))));
+    const spacing = pick(["padding", "padding-top", "padding-bottom", "padding-left", "padding-right", "margin", "margin-top", "margin-bottom", "margin-left", "margin-right", "gap", "row-gap", "column-gap", "padding-block", "padding-inline"]).filter(v => /\d/.test(v));
+    const nums = uniq(spacing.flatMap(v => (v.match(/-?\d*\.?\d+px/g) || []))).sort((a, b) => parseFloat(a) - parseFloat(b));
+    const sizes = []; rules.forEach(r => r.decls.forEach(([k, v]) => { if (["width", "height", "max-width", "min-width", "min-height"].includes(k) && !/^(auto|100%)$/.test(v)) sizes.push(`${r.sel} → ${k}: ${resolve(v)}`); }));
+    const radii = pick(["border-radius"]);
+    const borders = pick(["border", "border-top", "border-bottom"]).filter(v => v !== "0");
+    const shadows = pick(["box-shadow"]);
+    const motion = pick(["transition", "animation"]);
+    const fonts = pick(["font-family"]);
+    panel.innerHTML = "";
+    const section = (title) => { const h = document.createElement("h4"); h.textContent = title; panel.append(h); const row = document.createElement("div"); row.className = "spec-row"; panel.append(row); return row; };
+    const chip = (row, label, value, swatch, small, block) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "chipv" + (block ? " block" : ""); b.title = "Click to copy";
+      if (swatch) { const sw = document.createElement("span"); sw.className = "sw"; sw.style.background = swatch; b.append(sw); }
+      b.append(document.createTextNode(label));
+      if (small) { const sm = document.createElement("small"); sm.textContent = small; b.append(sm); }
+      b.onclick = () => copyText(value, b);
+      row.append(b);
+    };
+    const lead = document.createElement("p"); lead.className = "lead"; lead.textContent = "Values used in the design. Click any value to copy it. For a specific element, use Target → Inspect."; panel.append(lead);
+    if (Object.keys(vars).length) { const row = section("Tokens"); Object.entries(vars).forEach(([k, v]) => chip(row, `${k}: ${v}`, `var(${k})`, /^#|rgb|hsl/.test(v) ? v : null)); }
+    if (colors.length) { const row = section("Colors"); colors.forEach(c => chip(row, toHex(c), c, c)); }
+    if (fonts.length) { const row = section("Font"); fonts.forEach(f => chip(row, f, f, null, null, true)); }
+    // type scale from the rendered design, so inherited weights and line heights are right
+    const doc = $("target").contentDocument;
+    if (doc && doc.body && doc.body.children.length) {
+      const seen = new Map();
+      doc.body.querySelectorAll("*").forEach(el => {
+        const own = [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(" ").replace(/\s+/g, " ").trim();
+        if (!own || el.closest(".sr-only")) return;
+        const cs = doc.defaultView.getComputedStyle(el);
+        const key = [cs.fontSize, cs.fontWeight, cs.lineHeight, cs.letterSpacing, cs.textTransform].join("|");
+        if (!seen.has(key)) seen.set(key, { cs, ex: own.slice(0, 22) + (own.length > 22 ? "…" : "") });
+      });
+      const rows = [...seen.values()].sort((a, b) => parseFloat(b.cs.fontSize) - parseFloat(a.cs.fontSize));
+      if (rows.length) {
+        const row = section("Type scale");
+        rows.forEach(({ cs, ex }) => {
+          const parts = [`${cs.fontSize} / ${cs.fontWeight}`, cs.lineHeight !== "normal" && `lh ${cs.lineHeight}`, cs.letterSpacing !== "normal" && `ls ${cs.letterSpacing}`, cs.textTransform !== "none" && cs.textTransform].filter(Boolean);
+          chip(row, parts.join(" · "), `font-size: ${cs.fontSize}; font-weight: ${cs.fontWeight};` + (cs.lineHeight !== "normal" ? ` line-height: ${cs.lineHeight};` : "") + (cs.letterSpacing !== "normal" ? ` letter-spacing: ${cs.letterSpacing};` : ""), null, ex);
+        });
+      }
+    }
+    if (nums.length) { const row = section("Spacing (padding, margin, gap)"); nums.forEach(n => chip(row, n, n)); }
+    if (sizes.length) { const row = section("Sizes"); sizes.forEach(s => chip(row, s, s.split(": ").pop(), null, null, true)); }
+    if (radii.length) { const row = section("Radius"); radii.forEach(r => chip(row, r, r)); }
+    if (borders.length) { const row = section("Borders"); borders.forEach(r => chip(row, r, r)); }
+    if (shadows.length) { const row = section("Shadows"); shadows.forEach(s => chip(row, s, s, null, null, true)); }
+    if (motion.length || p.motion) { const row = section("Motion"); const m = document.createElement("p"); m.className = "lead"; m.textContent = p.motion; row.before(m); motion.forEach(s => chip(row, s, s, null, null, true)); }
+    // icons and other SVG assets
+    const svgs = [...p.refHtml.matchAll(/<svg[\s\S]*?<\/svg>/g)].map(m => m[0]);
+    const dataUris = [...p.refCss.matchAll(/url\("data:image\/svg\+xml,([^"]+)"\)/g)].map(m => { try { return decodeURIComponent(m[1]); } catch { return m[1]; } });
+    const assets = [...svgs.map(s => ({ code: s, kind: "inline SVG" })), ...dataUris.map(s => ({ code: s, kind: "SVG (used in CSS)" }))];
+    const h = document.createElement("h4"); h.textContent = "Assets"; panel.append(h);
+    if (!assets.length) { const none = document.createElement("p"); none.className = "lead"; none.textContent = "No icon files in this design. Shapes and tiles are drawn with CSS."; panel.append(none); return; }
+    const list = document.createElement("div"); list.className = "spec-assets"; panel.append(list);
+    assets.forEach(a => {
+      const item = document.createElement("div"); item.className = "asset";
+      const pv = document.createElement("div"); pv.className = "pv";
+      // icons styled by CSS have no colors of their own, so give the preview a default stroke
+      let svg = a.code.includes("xmlns") ? a.code : a.code.replace("<svg", "<svg xmlns='http://www.w3.org/2000/svg'");
+      if (!/stroke=|fill=/.test(svg)) svg = svg.replace(/(<svg[^>]*>)/, "$1<style>*{fill:none;stroke:#12213a;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}</style>");
+      const img = document.createElement("img"); img.alt = ""; img.src = "data:image/svg+xml," + encodeURIComponent(svg);
+      if (/stroke='white'|stroke="white"|fill='white'|fill="white"|#fff\b/i.test(svg)) pv.style.background = "#12213a";
+      pv.append(img);
+      const right = document.createElement("div");
+      const pre = document.createElement("pre"); pre.textContent = a.code;
+      const b = document.createElement("button"); b.type = "button"; b.className = "chipv"; b.style.marginTop = "6px"; b.textContent = `Copy ${a.kind}`;
+      b.onclick = () => copyText(a.code, b);
+      right.append(pre, b); item.append(pv, right); list.append(item);
+    });
+  }
+
+  function run(byUser) {
+    consoleBody.innerHTML = "";
+    lastRun = { status: "ok", logs: [] };
+    $("preview").srcdoc = buildDoc(state.jsx, state.css, { capture: true });
+    const p = problem(), s = p && p.canvas ? Math.min(1, $("previewWrap").clientWidth / p.canvas) : 1;
+    $("runState").textContent = "Updated " + fmt(elapsedSec()) + (s < 1 ? ` · ${Math.round(s * 100)}%` : "");
+    if (byUser) { setView("result"); setTimeout(watchRun, 800); }
+  }
+  let autoRunT = null;
+  onEditors("input", () => {
+    if (!state.problemId) return;
+    clearTimeout(autoRunT);
+    autoRunT = setTimeout(() => run(false), 450);
+  });
+  $("runBtn").onclick = () => run(true);
+
+  // ---------- prettify (Prettier, loaded on first use) ----------
+  const PRETTIER = "https://cdn.jsdelivr.net/npm/prettier@3.3.3/";
+  let prettierReady = null;
+  function loadScript(src) {
+    return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("couldn't load " + src.split("/").pop())); document.head.append(s); });
+  }
+  function loadPrettier() {
+    if (!prettierReady) {
+      prettierReady = loadScript(PRETTIER + "standalone.js").then(() => Promise.all(["html", "postcss", "babel", "estree"].map(n => loadScript(PRETTIER + "plugins/" + n + ".js"))));
+      prettierReady.catch(() => { prettierReady = null; });
+    }
+    return prettierReady;
+  }
+  // Built-in fallback formatters, used when Prettier can't be loaded.
+  function fmtCssLite(src) {
+    let out = "", depth = 0, buf = "", inStr = null, paren = 0;
+    const ind = () => "  ".repeat(depth);
+    const decl = (s) => { s = s.replace(/\s+/g, " ").trim(); const k = s.indexOf(":"); return k < 0 ? s : s.slice(0, k).trim() + ": " + s.slice(k + 1).trim(); };
+    const sel = (s) => s.replace(/\s+/g, " ").trim().replace(/\s*,\s*/g, ", ").replace(/\s*>\s*/g, " > ");
+    for (let i = 0; i < src.length; i++) {
+      const c = src[i];
+      if (inStr) { buf += c; if (c === inStr && src[i - 1] !== "\\") inStr = null; continue; }
+      if (c === '"' || c === "'") { inStr = c; buf += c; continue; }
+      if (c === "/" && src[i + 1] === "*") {
+        const e = src.indexOf("*/", i + 2), end = e < 0 ? src.length : e + 2;
+        if (buf.trim()) { buf += src.slice(i, end); } else { out += ind() + src.slice(i, end).trim() + "\n"; }
+        i = end - 1; continue;
+      }
+      if (c === "(") paren++;
+      if (c === ")") paren = Math.max(0, paren - 1);
+      if (paren === 0 && c === "{") { out += ind() + sel(buf) + " {\n"; buf = ""; depth++; continue; }
+      if (paren === 0 && c === ";") { if (buf.trim()) out += ind() + decl(buf) + ";\n"; buf = ""; continue; }
+      if (paren === 0 && c === "}") {
+        if (buf.trim()) out += ind() + decl(buf) + ";\n";
+        buf = ""; depth = Math.max(0, depth - 1); out += ind() + "}\n"; if (depth === 0) out += "\n"; continue;
+      }
+      buf += c;
+    }
+    if (buf.trim()) out += buf.trim() + "\n";
+    return out.replace(/\n{3,}/g, "\n\n").trim() + "\n";
+  }
+  function fmtHtmlLite(src) {
+    const INLINE = /^(a|span|strong|em|b|i|small|code|abbr|time|br|img|svg|path|cite|sup|sub|label|kbd|mark|s|u|q)$/i;
+    const VOID = /^(br|img|input|hr|meta|link|source|path)$/i;
+    const toks = src.match(/<!--[\s\S]*?-->|<[^>]+>|[^<]+/g) || [];
+    const lines = []; let depth = 0, cur = "";
+    const flush = () => { if (cur.trim()) lines.push("  ".repeat(depth) + cur.trim()); cur = ""; };
+    let inlineDepth = 0;
+    for (const tok of toks) {
+      if (tok.startsWith("<!--")) { flush(); lines.push("  ".repeat(depth) + tok.trim()); continue; }
+      if (!tok.startsWith("<")) { const txt = tok.replace(/\s+/g, " "); if (txt.trim() || cur) cur += txt; continue; }
+      const m = tok.match(/^<\/?\s*([A-Za-z][\w-]*)/); const name = m ? m[1] : "";
+      const closing = /^<\//.test(tok), selfClose = /\/>$/.test(tok) || VOID.test(name);
+      const clean = tok.replace(/\s+/g, " ").replace(/\s+(\/?)>$/, "$1>");
+      if (INLINE.test(name) || inlineDepth > 0) {
+        cur += clean;
+        if (!selfClose) inlineDepth += closing ? -1 : (INLINE.test(name) && name.toLowerCase() === "svg" ? 1 : 0);
+        continue;
+      }
+      if (closing) { flush(); depth = Math.max(0, depth - 1); lines.push("  ".repeat(depth) + clean); }
+      else { flush(); lines.push("  ".repeat(depth) + clean); if (!selfClose) depth++; }
+    }
+    flush();
+    // keep short elements on one line: <p>Text</p>
+    const outL = [];
+    for (let i = 0; i < lines.length; i++) {
+      const a = lines[i], b = lines[i + 1], c = lines[i + 2];
+      const om = a && a.trim().match(/^<([A-Za-z][\w-]*)\b[^>]*>$/);
+      if (om && b !== undefined && c !== undefined && !b.trim().startsWith("<" + "/") && c.trim() === "</" + om[1] + ">" && !/^<(?!a\b|span\b|strong\b|em\b|small\b|code\b|abbr\b|time\b|svg\b|img\b|br\b)[A-Za-z]/.test(b.trim())) {
+        const one = a + b.trim() + c.trim();
+        if (one.length <= 100) { outL.push(one); i += 2; continue; }
+      }
+      outL.push(a);
+    }
+    return outL.join("\n").trim() + "\n";
+  }
+
+  async function prettify(targets) {
+    const btn = $("prettyBtn"); btn.disabled = true; btn.textContent = "Formatting…";
+    const back = activeEd;
+    let usePrettier = true;
+    try { await loadPrettier(); } catch { usePrettier = false; }
+    try {
+      for (const ed of targets) {
+        const src = ed.ta.value;
+        if (!src.trim()) continue;
+        let out;
+        if (usePrettier && window.prettier) {
+          out = await window.prettier.format(src, { parser: ed.file === "css" ? "css" : "html", plugins: Object.values(window.prettierPlugins || {}), printWidth: 80, tabWidth: 2 });
+        } else {
+          out = ed.file === "css" ? fmtCssLite(src) : fmtHtmlLite(src);
+        }
+        if (out === src) continue;
+        activate(ed, true);
+        ed.ta.focus();
+        ed.ta.setSelectionRange(0, src.length);
+        insert(out);
+        ed.ta.setSelectionRange(0, 0); ed.ta.scrollTop = 0; syncScroll();
+      }
+      activate(back, true); back.ta.focus();
+      if (!usePrettier) logLine("sys", "Formatted with the built-in formatter (Prettier couldn't load).");
+    } catch (e) {
+      logLine("error", "Prettify: " + String(e && e.message || e).split("\n")[0]);
+    } finally { btn.disabled = false; btn.textContent = "Prettify"; }
+  }
+  $("prettyBtn").onclick = () => prettify(EDITORS);
+  onEditors("keydown", (e) => {
+    if (e.shiftKey && e.altKey && (e.code === "KeyF")) { e.preventDefault(); prettify([activeEd]); }
+  });
+
+  // ---------- editor splitter ----------
+  (() => {
+    const sp = $("splitter"), box = $("split"), KEY = "pair-interview-room-split";
+    const setPct = (p) => { p = Math.min(85, Math.max(15, p)); box.style.setProperty("--split", p + "%"); sp.setAttribute("aria-valuenow", Math.round(p)); return p; };
+    let saved = 50; try { saved = parseFloat(localStorage.getItem(KEY)) || 50; } catch {}
+    let pct = setPct(saved), drag = false;
+    const keep = () => { try { localStorage.setItem(KEY, String(pct)); } catch {} };
+    sp.addEventListener("pointerdown", (e) => { drag = true; sp.setPointerCapture(e.pointerId); e.preventDefault(); });
+    sp.addEventListener("pointermove", (e) => { if (!drag) return; const r = box.getBoundingClientRect(); pct = setPct((e.clientY - r.top) / r.height * 100); });
+    sp.addEventListener("pointerup", () => { drag = false; keep(); });
+    sp.addEventListener("dblclick", () => { pct = setPct(50); keep(); });
+    sp.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); pct = setPct(pct + (e.key === "ArrowUp" ? -5 : 5)); keep(); }
+    });
+  })();
+
+  // ---------- scoring ----------
+  $("endBtn").onclick = async () => {
+    if (!state.problemId) return;
+    if (state.phase === "review") { if (state.debrief) { $("scoreOverlay").hidden = false; renderScore(state.debrief); } return; }
+    ended = true; setBusy();
+    state.endedAt = elapsedSec();
+    clearInterval(timerHandle);
+    $("liveDot").classList.remove("live");
+    const card = $("scoreCard");
+    $("scoreOverlay").hidden = false;
+    card.innerHTML = "<h1>Scoring your session</h1><p>The interviewer is writing up feedback from the transcript and your final code. This takes up to a minute.</p>";
+    const s = await getSample();
+    if (!s) { card.innerHTML = "<h1>Scoring unavailable</h1><p>Scoring needs the local server. Run npm start and open http://localhost:5173.</p><div class='card-actions'><button class='btn' id='closeScore'>Close</button></div>"; $("closeScore").onclick = closeScore; return; }
+    const p = problem();
+    const transcript = state.turns.filter(t => t.role !== "note").map(t => `[${fmt(t.at || 0)}] ${t.role === "assistant" ? "Interviewer" : "Candidate"}: ${t.content}`).join("\n");
+    const prompt = `You were the interviewer in a 45-minute CSS technical interview (recreate a static component design in native HTML and CSS; focus on design fidelity, semantic HTML and animation) for a design engineer role on a software company's marketing-site team with a very high bar for craft. Write the debrief the way a calibrated senior interviewer would for a hiring committee, but addressed to the candidate so they can improve before the real interview. Be honest and specific; cite moments from the transcript or lines of code as evidence. Don't inflate.
+
+Component: ${p.title}
+Brief: ${p.brief}
+Motion spec: ${p.motion}
+Design spec and notes: ${p.notes.join(" ")}
+Follow-ups: ${p.followups.map((f, i) => (i + 1) + ". " + f).join(" ")}
+Reference implementation:
+${p.refHtml}
+${p.refCss}
+Follow-ups reached: ${state.followupsGiven}
+Time used: ${fmt(Math.min(elapsedSec(), 99 * 60))}
+
+Transcript:
+${clip(transcript, 30000)}
+
+Final index.html:
+\`\`\`html
+${clip(state.jsx, 14000)}
+\`\`\`
+Final styles.css:
+\`\`\`css
+${clip(state.css, 14000)}
+\`\`\`
+Last run: ${lastRun.status}${lastRun.logs.length ? "; " + clip(lastRun.logs.slice(-10).map(l => l.type + ": " + l.text).join(" | "), 1500) : ""}
+
+Reply with only JSON in this shape:
+{"verdict": "Strong hire" | "Hire" | "Lean hire" | "Lean no hire" | "No hire",
+ "summary": "2-3 sentences",
+ "dimensions": [{"name": "Visual fidelity" | "Semantic HTML" | "CSS structure" | "Animation & states" | "Accessibility" | "Communication", "score": 1-4, "evidence": "one or two sentences"}],
+ "strengths": ["..."],
+ "improvements": ["the 2-3 most valuable things to fix, concrete"],
+ "betterAnswer": "one short paragraph on how a top candidate would have built this component"}`;
+    try {
+      const r = await s.json(prompt, { modelTier: "complex", cache: false });
+      state.debrief = r; save();
+      renderScore(r);
+    } catch (e) {
+      card.innerHTML = "";
+      const h = document.createElement("h1"); h.textContent = "Couldn't score this session";
+      const pEl = document.createElement("p"); pEl.textContent = errCopy(e);
+      const actions = document.createElement("div"); actions.className = "card-actions";
+      actions.innerHTML = "<button class='btn' id='closeScore'>Back to session</button><button class='btn primary' id='retryScore'>Try again</button>";
+      card.append(h, pEl, actions);
+      $("closeScore").onclick = () => { closeScore(); ended = false; setBusy(); clearInterval(timerHandle); timerHandle = setInterval(tick, 1000); $("liveDot").classList.add("live"); };
+      $("retryScore").onclick = () => $("endBtn").onclick();
+    }
+  };
+  function closeScore() { $("scoreOverlay").hidden = true; }
+  function renderScore(r) {
+    const card = $("scoreCard");
+    card.innerHTML = "";
+    const head = document.createElement("div"); head.className = "score-head";
+    const h = document.createElement("h1"); h.textContent = "Debrief"; h.style.margin = "0";
+    const v = document.createElement("span"); v.className = "verdict"; v.textContent = r.verdict || "No verdict";
+    head.append(h, v);
+    const sum = document.createElement("p"); sum.textContent = r.summary || "";
+    card.append(head, sum);
+    if (Array.isArray(r.dimensions)) {
+      const t = document.createElement("table"); t.className = "dims";
+      r.dimensions.forEach(d => {
+        const tr = document.createElement("tr");
+        const a = document.createElement("td"); a.textContent = d.name;
+        const b = document.createElement("td");
+        const m = document.createElement("span"); m.className = "meter"; m.setAttribute("aria-label", `${d.score} out of 4`);
+        for (let i = 1; i <= 4; i++) { const x = document.createElement("i"); if (i <= Number(d.score)) x.className = "on"; m.append(x); }
+        b.append(m);
+        const c = document.createElement("td"); c.textContent = d.evidence || "";
+        tr.append(a, b, c); t.append(tr);
+      });
+      const wrap = document.createElement("div"); wrap.style.overflowX = "auto"; wrap.append(t);
+      card.append(wrap);
+    }
+    const list = (title, items) => {
+      if (!Array.isArray(items) || !items.length) return;
+      const h3 = document.createElement("h3"); h3.textContent = title;
+      const ul = document.createElement("ul");
+      items.forEach(i => { const li = document.createElement("li"); li.textContent = i; ul.append(li); });
+      card.append(h3, ul);
+    };
+    list("What went well", r.strengths);
+    list("Fix before the real interview", r.improvements);
+    if (r.betterAnswer) { const h3 = document.createElement("h3"); h3.textContent = "What a top answer looks like"; const p = document.createElement("p"); p.style.lineHeight = "1.55"; p.style.margin = "0"; p.textContent = r.betterAnswer; card.append(h3, p); }
+    const actions = document.createElement("div"); actions.className = "card-actions"; actions.style.marginTop = "18px";
+    if (state.phase === "review") {
+      actions.innerHTML = "<button class='btn' id='againBtn'>Practice another problem</button><button class='btn primary' id='closeScore'>Back to coach</button>";
+    } else {
+      actions.innerHTML = "<button class='btn' id='againBtn'>Practice another problem</button><button class='btn primary' id='closeScore'>Discuss with coach</button>";
+    }
+    card.append(actions);
+    $("closeScore").onclick = () => { closeScore(); if (state.phase !== "review") enterReview(); };
+    $("againBtn").onclick = () => { closeScore(); $("confirmYes").onclick(); };
+  }
+
+  // ---------- new session ----------
+  function showSetup() {
+    clearInterval(timerHandle);
+    $("liveDot").classList.remove("live");
+    const s2 = load();
+    $("resumeBtn").hidden = !(s2 && s2.problemId && s2.startedAt && !ended);
+    $("setup").hidden = false;
+  }
+  $("newBtn").onclick = () => {
+    if (!state.problemId) { showSetup(); return; }
+    $("confirmOverlay").hidden = false;
+  };
+  $("confirmNo").onclick = () => { $("confirmOverlay").hidden = true; };
+  $("confirmYes").onclick = () => {
+    $("confirmOverlay").hidden = true;
+    try { localStorage.removeItem(STORE_KEY); } catch {}
+    state = blankState(); ended = false;
+    feed.innerHTML = ""; loadEditors();
+    sayEl.disabled = true; $("endBtn").disabled = true; $("endBtn").textContent = "End & score"; setBusy();
+    $("chips").hidden = true; $("chips").innerHTML = "";
+    $("paneTitle").textContent = "Interviewer";
+    $("sayHint").textContent = "Think aloud. Every message also shares your latest code.";
+    sayEl.placeholder = "e.g. Before I start, should the input accept letters?";
+    $("watchRuns").checked = true;
+    $("problemTitle").textContent = "No problem loaded"; $("problemBrief").textContent = "Start a session to get a problem."; $("apiBox").hidden = true;
+    $("timer").textContent = "00:00 / 45:00"; $("timer").className = "timer";
+    $("resumeBtn").hidden = true;
+    $("setup").hidden = false;
+  };
+
+  // initial idle frame: show the first problem's starter code behind the setup card
+  state.jsx = PROBLEMS[0].starterHtml; state.css = PROBLEMS[0].starterCss;
+  loadEditors();
+  state = Object.assign(blankState(), { jsx: PROBLEMS[0].starterHtml, css: PROBLEMS[0].starterCss });
+  setBusy();
+  try { $("candName").value = localStorage.getItem(NAME_KEY) || ""; } catch {}
+  $("candName").addEventListener("input", (e) => { try { localStorage.setItem(NAME_KEY, e.target.value.trim()); } catch {} });
+  window.claudeStatus().then(st => {
+    if (!st.server) $("setupErr").textContent = "Local server not found. Run npm start, then open http://localhost:5173.";
+    else if (!st.hasKey) $("setupErr").textContent = "No API key yet. Add ANTHROPIC_API_KEY to .env and restart the server.";
+  });
+})();
+</script>
+
+</body></html>
